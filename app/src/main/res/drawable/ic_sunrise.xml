@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Sunrise: the sun on the horizon with an arrow up.
+  From Tabler Icons (filled), https://tabler.io/icons. MIT License, Copyright (c) 2020-2026 Paweł Kuna.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M4 16a1 1 0 0 1 0 2h-1a1 1 0 0 1 0 -2z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 12a5 5 0 0 1 5 5a1 1 0 0 1 -1 1h-8a1 1 0 0 1 -1 -1a5 5 0 0 1 5 -5" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M21 16a1 1 0 0 1 0 2h-1a1 1 0 0 1 0 -2z" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M6.307 9.893l.7 .7a1 1 0 0 1 -1.414 1.414l-.7 -.7a1 1 0 0 1 1.414 -1.414" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M19.107 9.893a1 1 0 0 1 0 1.414l-.7 .7a1 1 0 0 1 -1.414 -1.414l.7 -.7a1 1 0 0 1 1.414 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12.707 2.293l3 3a1 1 0 1 1 -1.414 1.414l-1.293 -1.292v3.585a1 1 0 0 1 -.883 .993l-.117 .007a1 1 0 0 1 -1 -1v-3.586l-1.293 1.293a1 1 0 0 1 -1.414 -1.414l2.958 -2.96a1 1 0 0 1 .15 -.135l.127 -.08l.068 -.033l.11 -.041l.12 -.029c.3 -.055 .627 .024 .881 .278" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M3 20h18a1 1 0 0 1 0 2h-18a1 1 0 0 1 0 -2" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12 12a5 5 0 0 1 4.583 7.002h-9.166a5 5 0 0 1 4.583 -7.002" />
+</vector>

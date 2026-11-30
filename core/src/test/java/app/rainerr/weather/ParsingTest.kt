@@ -1,0 +1,200 @@
+package app.rainerr.weather
+
+import app.rainerr.weather.data.AppSettings
+import app.rainerr.weather.data.MetNo
+import app.rainerr.weather.data.OpenMeteo
+import app.rainerr.weather.data.TempUnit
+import app.rainerr.weather.data.WindUnit
+import app.rainerr.weather.domain.Condition
+import app.rainerr.weather.domain.Format
+import app.rainerr.weather.domain.Live
+import app.rainerr.weather.domain.Riding
+import app.rainerr.weather.domain.Sky
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+
+class ParsingTest {
+    @Test
+    fun parsesOpenMeteoPrimary() {
+        val p = OpenMeteo.parsePrimary(Fixtures.json("openmeteo_primary.json"))
+        assertEquals("Europe/Paris", p.timezone)
+        assertEquals(48, p.hourly.size)
+        assertTrue(p.daily.size >= 10)
+        assertEquals(12, p.nowcast.size)
+        assertTrue(p.daily.all { it.max >= it.min })
+        assertNotNull(p.daily.first().sunrise)
+    }
+
+    @Test
+    fun hourlyPrecipitationBelongsToTheHourThatFollowsItsSlot() {
+        // Open-Meteo stamps an hour's amount at its end: the amount shown for 14:00 is the one stamped 15:00.
+        val root = Fixtures.json("openmeteo_primary.json")
+        val raw = (root["hourly"] as kotlinx.serialization.json.JsonObject)["precipitation"] as kotlinx.serialization.json.JsonArray
+        val p = OpenMeteo.parsePrimary(root)
+        for (i in 0 until p.hourly.size - 1) {
+            assertEquals(raw[i + 1].toString().toDoubleOrNull(), p.hourly[i].precip)
+        }
+    }
+
+    @Test
+    fun dailyDatesStayOnTheirOwnDayAcrossAClockChange() {
+        // Sydney, asked while on summer time (+11 h): the API steps by 24 h at that one offset, so the
+        // days after the clocks go back on 5 April 2026 arrive stamped 23:00 of the day before.
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"utc_offset_seconds":39600,"timezone":"Australia/Sydney","daily":{"time":[1775307600,1775394000,1775480400],
+               "temperature_2m_max_ecmwf_ifs":[20,21,22]}}"""
+        ) as kotlinx.serialization.json.JsonObject
+        val zone = ZoneId.of("Australia/Sydney")
+        val dates = OpenMeteo.parseConsensus(root).dates.map { java.time.Instant.ofEpochSecond(it).atZone(zone) }
+        assertEquals(listOf(5, 6, 7), dates.map { it.dayOfMonth })
+        assertTrue(dates.all { it.hour == 0 })
+    }
+
+    @Test
+    fun parsesConsensusModels() {
+        val c = OpenMeteo.parseConsensus(Fixtures.json("openmeteo_consensus.json"))
+        assertEquals(7, c.dates.size)
+        assertTrue("expected most models, got ${c.models.map { it.id }}", c.models.size >= 5)
+        assertTrue(c.models.all { it.highs.size == c.dates.size })
+    }
+
+    @Test
+    fun parsesMetNoAndAggregatesDaily() {
+        val pts = MetNo.parse(Fixtures.json("metno.json"))
+        assertTrue(pts.size > 50)
+        val c = OpenMeteo.parseConsensus(Fixtures.json("openmeteo_consensus.json"))
+        val run = MetNo.dailyRun(pts, ZoneId.of("Europe/Paris"), c.dates)
+        assertEquals(c.dates.size, run.highs.size)
+        assertTrue(run.highs.drop(1).take(4).all { it != null })
+        // "Now" is the start of the stored forecast, so the test does not expire as the fixture ages.
+        val fallback = MetNo.toForecast("x", pts, ZoneId.of("Europe/Paris"), now = pts.first().time)
+        assertTrue(fallback.usedFallback)
+        assertTrue(fallback.daily.size >= 7)
+    }
+
+    @Test
+    fun mapsMetNoSymbols() {
+        assertEquals(0, MetNo.symbolToWmo("clearsky_day"))
+        assertEquals(80, MetNo.symbolToWmo("lightrainshowers_night"))
+        assertEquals(95, MetNo.symbolToWmo("rainandthunder"))
+        assertEquals(95, MetNo.symbolToWmo("heavyrainshowersandthunder_day"))
+        assertEquals(85, MetNo.symbolToWmo("lightsnowshowers_polartwilight"))
+        assertEquals(66, MetNo.symbolToWmo("lightsleet"))
+        assertEquals(Sky.SNOW, Condition.sky(MetNo.symbolToWmo("heavysnow")))
+    }
+
+    @Test
+    fun moonPhases() {
+        // Known full moon 2024-01-25 17:54 UTC and new moon 2024-02-09 22:59 UTC.
+        assertEquals("Full moon", app.rainerr.weather.domain.Moon.phase(1706205240L).name)
+        assertEquals("New moon", app.rainerr.weather.domain.Moon.phase(1707519540L).name)
+        assertTrue(app.rainerr.weather.domain.Moon.phase(1706205240L).illumination >= 98)
+    }
+
+    @Test
+    fun formatsUnits() {
+        val f = Format(AppSettings(tempUnit = TempUnit.FAHRENHEIT, windUnit = WindUnit.MS), is24h = true)
+        assertEquals("32°", f.temp(0.0))
+        assertEquals("72°", f.temp(22.2))
+        assertEquals("10 m/s", f.wind(36.0))
+        assertEquals("N", Format.compass(359))
+        assertEquals("SW", Format.compass(225))
+    }
+
+    @Test
+    fun liveViewsFollowTheClock() {
+        val now = 2_000_000_000L
+        val f = Fixtures.forecast(now)
+        assertEquals(f.current.temp, Live.current(f, now).temp, 0.0)
+        // Three hours later the current conditions come from the matching hourly slot.
+        val later = now + 3 * 3600
+        val slot = f.hourly.last { it.time <= later }
+        assertEquals(slot.temp, Live.current(f, later).temp, 0.0)
+        assertTrue(Live.upcomingHours(f, later).first().time <= later)
+        assertNotNull(Live.today(f, now))
+    }
+
+    @Test
+    fun nowcastDescribesUpcomingRain() {
+        val now = 2_000_000_000L
+        val f = Fixtures.forecast(now)
+        val s = Live.nowcastSummary(f, now)
+        if (f.nowcast.any { it.precip >= 0.1 }) assertNotNull(s)
+        val dry = f.copy(nowcast = f.nowcast.map { it.copy(precip = 0.0) })
+        assertEquals(null, Live.nowcastSummary(dry, now))
+        val wetLater = f.copy(
+            current = f.current.copy(code = 3, precip = 0.0),
+            nowcast = f.nowcast.mapIndexed { i, p -> p.copy(precip = if (i >= 4) 0.5 else 0.0) },
+        )
+        assertTrue(Live.nowcastSummary(wetLater, f.nowcast.first().time)!!.contains("starting in about 45 min"))
+        // Already raining with a short dry gap ahead: a pause, not a start.
+        val pause = wetLater.copy(current = f.current.copy(code = 61, precip = 0.3))
+        assertTrue(Live.nowcastSummary(pause, f.nowcast.first().time)!!.contains("picking up again in about 45 min"))
+    }
+
+    @Test
+    fun formatsNegativeTemperaturesAndSmallAmounts() {
+        // The decimal separator follows the locale; the expectations below are written for English.
+        val f = Format(AppSettings(), is24h = true, locale = java.util.Locale.US)
+        assertEquals("\u22123°", f.temp(-3.2))
+        assertEquals("0°", f.temp(-0.4))
+        assertEquals("0 mm", f.precip(0.0))
+        assertEquals("0.4 mm", f.precip(0.4))
+        assertEquals("12 mm", f.precip(12.3))
+    }
+
+    @Test
+    fun dayMonthFollowsTheLocaleOrder() {
+        // 26 Nov 2026, noon UTC
+        val t = java.time.LocalDate.of(2026, 11, 26).atStartOfDay(java.time.ZoneOffset.UTC).toEpochSecond() + 43_200
+        val utc = java.time.ZoneOffset.UTC
+        assertEquals("Nov 26", Format(AppSettings(), true, java.util.Locale.US).dayMonth(t, utc))
+        assertEquals("26 Nov", Format(AppSettings(), true, java.util.Locale.UK).dayMonth(t, utc))
+        assertEquals("26 Nov", Format(AppSettings(), true, java.util.Locale.GERMANY).dayMonth(t, utc))
+    }
+
+    @Test
+    fun defaultUnitsFollowTheRegion() {
+        assertEquals(TempUnit.FAHRENHEIT, app.rainerr.weather.data.defaultSettings(java.util.Locale.US).tempUnit)
+        assertEquals(WindUnit.MPH, app.rainerr.weather.data.defaultSettings(java.util.Locale.UK).windUnit)
+        assertEquals(TempUnit.CELSIUS, app.rainerr.weather.data.defaultSettings(java.util.Locale.UK).tempUnit)
+        assertEquals(AppSettings(), app.rainerr.weather.data.defaultSettings(java.util.Locale.GERMANY))
+    }
+
+    @Test
+    fun ridingOutlook() {
+        val R = app.rainerr.weather.domain.Riding
+        val day = app.rainerr.weather.data.Day(date = 0, code = 1, max = 21.0, min = 11.0, precipSum = 0.0, precipProb = 5, windMax = 14.0)
+        assertEquals(Riding.Level.GOOD, R.day(day, app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(Riding.Level.FAIR, R.day(day.copy(max = 9.0), app.rainerr.weather.data.RidingLimits()).level)
+        // Your thresholds: 12 to 26 °C and up to 0.2 mm are good, fog is bad.
+        assertEquals(Riding.Level.GOOD, R.day(day.copy(max = 12.0), app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(Riding.Level.GOOD, R.day(day.copy(max = 26.0, precipSum = 0.2, precipProb = 70), app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(listOf("hot"), R.day(day.copy(max = 27.0), app.rainerr.weather.data.RidingLimits()).reasons)
+        assertEquals(listOf("light rain", "windy"), R.day(day.copy(precipSum = 0.5, windMax = 38.0), app.rainerr.weather.data.RidingLimits()).reasons)
+        assertEquals(Riding.Level.POOR, R.day(day.copy(code = 45), app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(Riding.Level.POOR, R.day(day.copy(precipSum = 4.0), app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(Riding.Level.POOR, R.day(day.copy(code = 73), app.rainerr.weather.data.RidingLimits()).level)
+        assertEquals(Riding.Level.POOR, R.day(day.copy(max = 3.0), app.rainerr.weather.data.RidingLimits()).level)
+
+        fun hour(i: Int, temp: Double = 18.0, precip: Double = 0.0, isDay: Boolean = true) =
+            app.rainerr.weather.data.Hour(time = i * 3600L, temp = temp, code = 2, isDay = isDay, precip = precip, precipProb = 0, windSpeed = 10.0)
+        // Good 1..2, rain at 3, good 4..7, night from 8: the longer run wins and ends after its last hour.
+        val hours = listOf(hour(1), hour(2), hour(3, precip = 0.6), hour(4), hour(5), hour(6), hour(7), hour(8, isDay = false))
+        assertEquals(4 * 3600L to 8 * 3600L, R.bestWindow(hours, app.rainerr.weather.data.RidingLimits()))
+        assertEquals(null, R.bestWindow(hours.map { it.copy(temp = 4.0) }, app.rainerr.weather.data.RidingLimits()))
+    }
+
+    @Test
+    fun metNoPrecipitationDoesNotDropHoursAtTheSixHourSwitch() {
+        fun p(t: Long, p1: Double?, p6: Double?) =
+            MetNo.Point(t, 5.0, null, null, null, null, null, null, null, null, p1, null, p6)
+        val h = 3600L
+        // Hourly until 12:00, then 6-hourly: the 12:00 point's 6 h amount covers 12:00 to 18:00.
+        val pts = listOf(p(10 * h, 1.0, 9.0), p(11 * h, 1.0, 9.0), p(12 * h, 1.0, 6.0), p(18 * h, null, 3.0))
+        assertEquals(listOf(1.0, 1.0, 6.0, 3.0), MetNo.intervalPrecip(pts))
+    }
+}

@@ -1,0 +1,4 @@
+# Rainerr's own classes and methods: start-up, the forecast page, scrolling and the sky animation.
+# The Compose and AndroidX libraries ship their own profiles.
+HSPLapp/rainerr/weather/**;->**(**)**
+Lapp/rainerr/weather/**;

@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Rainerr</string>
+    <string name="complication_now">Weather now</string>
+    <string name="complication_rain">Rain</string>
+    <string name="complication_high_low">High and low</string>
+    <string name="tile_label">Rainerr</string>
+    <string name="tile_description">Now, rain in the next hours and the hours ahead</string>
+</resources>

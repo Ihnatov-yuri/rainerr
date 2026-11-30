@@ -1,0 +1,22 @@
+{
+  "url": "https://api.github.com/repos/Ihnatov-yuri/Weather-App/releases/1",
+  "tag_name": "v1.4.0",
+  "name": "Rainerr 1.4.0",
+  "body": "Bug fixes",
+  "draft": false,
+  "prerelease": false,
+  "assets": [
+    {
+      "url": "https://api.github.com/repos/Ihnatov-yuri/Weather-App/releases/assets/7",
+      "name": "checksums.txt",
+      "size": 90,
+      "browser_download_url": "https://github.com/Ihnatov-yuri/Weather-App/releases/download/v1.4.0/checksums.txt"
+    },
+    {
+      "url": "https://api.github.com/repos/Ihnatov-yuri/Weather-App/releases/assets/8",
+      "name": "Rainerr-1.4.0.apk",
+      "size": 1923883,
+      "browser_download_url": "https://github.com/Ihnatov-yuri/Weather-App/releases/download/v1.4.0/Rainerr-1.4.0.apk"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">Rainerr</string>
+    <string name="widget_clock_weather">Clock and weather</string>
+    <string name="widget_clock_weather_desc">Large clock with current weather and hourly forecast</string>
+    <string name="widget_forecast">Forecast</string>
+    <string name="widget_forecast_desc">Current weather and the next days</string>
+    <string name="widget_now">Now</string>
+    <string name="widget_now_desc">Current temperature and what the sky is doing</string>
+    <string name="widget_large">Hours and days</string>
+    <string name="widget_large_desc">Current weather, the next hours and the coming days</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_tap_to_load">Open Rainerr to load weather</string>
+</resources>
