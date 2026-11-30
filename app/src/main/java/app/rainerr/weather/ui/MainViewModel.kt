@@ -115,7 +115,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshStale(force = justUpdated())
         }
         // A release found earlier (also by the background check) is offered right away.
-        updatePrefs.knownRelease?.takeIf { Updater.isNewer(it.version, BuildConfig.VERSION_NAME) }
+        updatePrefs.knownRelease?.takeIf { !BuildConfig.PLAY && Updater.isNewer(it.version, BuildConfig.VERSION_NAME) }
             ?.let { _update.value = UpdateState.Available(it) }
         checkForUpdates(manual = false)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) { _whatsNew.value = pendingWhatsNew() }
@@ -199,6 +199,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // ---- App updates -----------------------------------------------------------------------
 
     fun checkForUpdates(manual: Boolean) = viewModelScope.launch {
+        if (BuildConfig.PLAY) return@launch
         val busy = _update.value is UpdateState.Downloading || _update.value is UpdateState.Checking
         if (busy) return@launch
         if (!manual && System.currentTimeMillis() - updatePrefs.lastCheck < 6 * 60 * 60 * 1000L) return@launch

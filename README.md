@@ -179,6 +179,10 @@ Or on GitHub: **Actions > Release > Run workflow**, and enter `1.0.0`.
 
 The workflow (`.github/workflows/release.yml`) runs the unit tests, builds with `-PappVersion=1.0.0` (versionCode `30000`) and publishes `Rainerr-1.0.0.apk` and `Rainerr-Watch-1.0.0.zip`. The watch app is zipped because it has the phone app's id: the phone's updater only takes `Rainerr-<version>.apk`.
 
+## Google Play
+
+Steps in [docs/PLAY.md](docs/PLAY.md). Privacy policy: [docs/PRIVACY.md](docs/PRIVACY.md).
+
 ## Tests
 
 ```bash

@@ -20,6 +20,7 @@ object UpdateNotifier {
     private const val RETRY_MS = 3 * 60 * 60 * 1000L
 
     suspend fun checkDaily(context: Context) {
+        if (BuildConfig.PLAY) return
         val prefs = UpdatePrefs(context)
         if (System.currentTimeMillis() - prefs.lastCheck < DAY_MS) return
         val release = runCatching { Updater.latest() }.getOrNull()

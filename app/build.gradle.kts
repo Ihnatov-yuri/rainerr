@@ -18,6 +18,9 @@ val appVersionCode = appVersion.split(".").map { part -> part.takeWhile { it.isD
 // GitHub repository the app checks for new releases.
 val updateRepo = (findProperty("updateRepo") as String?) ?: "Ihnatov-yuri/rainerr"
 
+// -Pplay=true builds for Google Play: no self-updater (Play delivers updates) and no background location.
+val play = (findProperty("play") as String?) == "true"
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -36,6 +39,7 @@ android {
         versionCode = appVersionCode
         versionName = appVersion
         buildConfigField("String", "UPDATE_REPO", "\"$updateRepo\"")
+        buildConfigField("boolean", "PLAY", "$play")
     }
 
     signingConfigs {
@@ -70,6 +74,11 @@ android {
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }
+    }
+
+    if (play) {
+        // Removes the permissions the Play build does not use.
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
     }
 
     compileOptions {

@@ -75,7 +75,7 @@ fun AboutScreen(
                 style = MaterialTheme.typography.bodyMedium, color = TextDim, modifier = Modifier.padding(top = 16.dp),
             )
 
-            UpdateRow(update, onCheckUpdates, onUpdate)
+            if (!BuildConfig.PLAY) UpdateRow(update, onCheckUpdates, onUpdate)
 
             Heading("About me")
             Body("I'm Yuri Ihnatov, and I make Rainerr. It is a personal, non-commercial project: free, with no ads, no tracking and no account.")
@@ -99,7 +99,8 @@ fun AboutScreen(
             Body(
                 "Rainerr has no ads, no analytics and no account. Your position is rounded to about 100 m and only " +
                     "sent with the requests to the weather, radar and route services below. Places, settings and " +
-                    "forecasts stay on this phone. Update checks and downloads go to GitHub."
+                    "forecasts stay on this phone." +
+                    if (BuildConfig.PLAY) "" else " Update checks and downloads go to GitHub."
             )
 
             Heading("Non-commercial use")
@@ -123,6 +124,7 @@ fun AboutScreen(
                     "Material Symbols (Apache License 2.0), the sunrise and sunset icons from Tabler Icons (MIT License)."
             )
 
+            Link("Privacy policy") { uri.openUri("$repo/blob/main/docs/PRIVACY.md") }
             Link("Source code on GitHub") { uri.openUri(repo) }
             Spacer(Modifier.height(32.dp))
         }

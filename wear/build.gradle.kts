@@ -12,6 +12,9 @@ val appVersion = (findProperty("appVersion") as String?)?.removePrefix("v") ?: "
 val appVersionCode = appVersion.split(".").map { part -> part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0 }
     .let { p -> 20000 + p.getOrElse(0) { 0 } * 10000 + p.getOrElse(1) { 0 } * 100 + p.getOrElse(2) { 0 } }
 
+// Google Play needs a different version code for every bundle of one app, so the watch's is moved up.
+val play = (findProperty("play") as String?) == "true"
+
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
@@ -29,7 +32,7 @@ android {
         // Wear OS 3, the first version on Galaxy Watches (Watch4 and later).
         minSdk = 30
         targetSdk = 36
-        versionCode = appVersionCode
+        versionCode = if (play) 1_000_000 + appVersionCode else appVersionCode
         versionName = appVersion
     }
 

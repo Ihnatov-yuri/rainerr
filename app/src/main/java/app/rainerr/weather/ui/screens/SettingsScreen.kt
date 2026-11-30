@@ -158,11 +158,13 @@ fun SettingsScreen(
                         "On a coast or in hills that is often a few degrees. Rounded to about 100 m before use.",
                     preciseLocation, onPreciseLocation,
                 )
-                Toggle(
-                    "Update location in background",
-                    "The widgets, alerts and watch follow you when you travel. Needs location access \"all the time\".",
-                    settings.backgroundLocation, onBackgroundLocation,
-                )
+                if (!BuildConfig.PLAY) {
+                    Toggle(
+                        "Update location in background",
+                        "The widgets, alerts and watch follow you when you travel. Needs location access \"all the time\".",
+                        settings.backgroundLocation, onBackgroundLocation,
+                    )
+                }
             }
 
             Group("Units") {
@@ -224,8 +226,10 @@ fun SettingsScreen(
                 BatteryRow(onOpenAppSettings)
             }
 
-            Group("Updates") {
-                UpdatesRows(update, onCheckUpdates, onUpdate)
+            if (!BuildConfig.PLAY) {
+                Group("Updates") {
+                    UpdatesRows(update, onCheckUpdates, onUpdate)
+                }
             }
 
             Group("About") {
