@@ -522,15 +522,8 @@ fun HourlyCard(
             }
         }
         if (onToggleFeelsLike != null) {
+            // What "Feels like" means and what its shading shows is explained in Settings, under Forecast.
             ActualOrFeels(feelsLike, onToggleFeelsLike, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp))
-            if (feelsLike) {
-                Text(
-                    "What the temperature feels like with the wind, the humidity and the sun. The shading reaches to the " +
-                        "measured temperature: blue where it feels colder, orange where it feels warmer.",
-                    style = MaterialTheme.typography.bodySmall, color = TextFaint,
-                    modifier = Modifier.padding(horizontal = 16.dp).padding(top = 8.dp),
-                )
-            }
         }
     }
 }

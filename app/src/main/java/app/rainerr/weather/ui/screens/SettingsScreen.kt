@@ -123,6 +123,13 @@ fun SettingsScreen(
                 Choice("Background updates", settings.refreshInterval, RefreshInterval.entries, { it.label }) { v ->
                     onChange { it.copy(refreshInterval = v) }
                 }
+                Toggle(
+                    "Feels like temperature",
+                    "The hourly chart and an opened day show what the temperature feels like with the wind, the humidity " +
+                        "and the sun. The shading reaches to the measured temperature: blue where it feels colder, orange " +
+                        "where it feels warmer. The Actual and Feels like switch on the hourly card does the same.",
+                    settings.feelsLikeCurve,
+                ) { v -> onChange { it.copy(feelsLikeCurve = v) } }
             }
 
             Group("Notifications") {
