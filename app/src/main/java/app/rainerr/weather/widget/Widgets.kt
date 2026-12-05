@@ -23,6 +23,7 @@ import app.rainerr.weather.data.Forecast
 import app.rainerr.weather.data.SavedLocation
 import app.rainerr.weather.data.WidgetStyle
 import app.rainerr.weather.domain.Condition
+import app.rainerr.weather.domain.Feels
 import app.rainerr.weather.domain.Format
 import app.rainerr.weather.domain.Live
 import app.rainerr.weather.domain.Riding
@@ -250,10 +251,24 @@ object Widgets {
             ?: Condition.label(code)
 
     /**
+     * The big figure: measured, or how warm it feels when the widgets are set to that, then marked with a
+     * small "feels like" after it, so the line under it keeps its room for the high and the low.
+     */
+    private fun nowTemp(settings: AppSettings, cur: app.rainerr.weather.data.Current, fmt: Format): CharSequence {
+        if (!settings.widgetFeelsLike) return fmt.temp(cur.temp)
+        val figure = fmt.temp(Feels.now(cur))
+        return android.text.SpannableString("$figure feels like").apply {
+            setSpan(android.text.style.RelativeSizeSpan(0.32f), figure.length, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /**
      * Fills the row of hours: time, icon, chance of rain, temperature. The rain line only takes
      * space when one of the shown hours is wet, so a dry day keeps the row compact.
      */
-    private fun fillHours(views: RemoteViews, f: Forecast, now: Long, fmt: Format, zone: ZoneId, count: Int, style: WidgetStyle): Boolean {
+    private fun fillHours(
+        views: RemoteViews, f: Forecast, now: Long, fmt: Format, zone: ZoneId, count: Int, style: WidgetStyle, feelsLike: Boolean,
+    ): Boolean {
         val hours = Live.upcomingHours(f, now).drop(1).take(count)
         val anyWet = hours.any { hourRain(it, fmt).isNotEmpty() }
         for (i in 0 until HOUR_SLOTS) {
@@ -271,7 +286,7 @@ object Widgets {
             views.setImageViewResource(ids[1], Condition.icon(hour.code, hour.isDay))
             views.setTextViewText(ids[4], hourRain(hour, fmt))
             views.setTextColor(ids[4], rainColor(style))
-            views.setTextViewText(ids[2], fmt.temp(hour.temp))
+            views.setTextViewText(ids[2], fmt.temp(if (feelsLike) Feels.forHour(hour) else hour.temp))
         }
         return anyWet
     }
@@ -366,7 +381,7 @@ object Widgets {
         val today = Live.today(f, now)
 
         views.setImageViewResource(R.id.icon, Condition.icon(cur.code, cur.isDay))
-        views.setTextViewText(R.id.temp, fmt.temp(cur.temp))
+        views.setTextViewText(R.id.temp, nowTemp(data.settings, cur, fmt))
         views.setTextViewText(R.id.condition, headline(f, now, cur.code))
         views.setTextViewText(R.id.location, loc.name)
         views.setViewVisibility(R.id.loc_icon, if (loc.isDevice) View.VISIBLE else View.GONE)
@@ -381,7 +396,7 @@ object Widgets {
         views.setTextViewText(R.id.hilo, today?.let { "H ${fmt.temp(it.max)}  L ${fmt.temp(it.min)}$outlook" } ?: "")
 
         // As many hours as fit side by side without wide gaps: about 44 dp for each.
-        val rainLine = fillHours(views, f, now, fmt, zone, ((w - 28) / 44).coerceIn(4, HOUR_SLOTS), style)
+        val rainLine = fillHours(views, f, now, fmt, zone, ((w - 28) / 44).coerceIn(4, HOUR_SLOTS), style, data.settings.widgetFeelsLike)
         // The rain line needs about 14 dp. On a low widget it comes out of the margins and the big
         // figures, so the hours, their temperatures and the high and low all stay on.
         if (rainLine && h < 230) {
@@ -434,7 +449,7 @@ object Widgets {
         val today = days.firstOrNull()
 
         views.setImageViewResource(R.id.icon, Condition.icon(cur.code, cur.isDay))
-        views.setTextViewText(R.id.temp, fmt.temp(cur.temp))
+        views.setTextViewText(R.id.temp, nowTemp(data.settings, cur, fmt))
         views.setTextViewText(R.id.location, loc.name)
         views.setTextViewText(
             R.id.condition,
@@ -489,7 +504,7 @@ object Widgets {
         val today = Live.today(f, now)
         views.setTextViewText(R.id.location, loc.name)
         views.setViewVisibility(R.id.loc_icon, if (loc.isDevice) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.temp, fmt.temp(cur.temp))
+        views.setTextViewText(R.id.temp, nowTemp(data.settings, cur, fmt))
         views.setImageViewResource(R.id.icon, Condition.icon(cur.code, cur.isDay))
         views.setTextViewText(R.id.condition, headline(f, now, cur.code))
         views.setTextViewText(R.id.hilo, today?.let { "H ${fmt.temp(it.max)}  L ${fmt.temp(it.min)}" } ?: "")
@@ -529,11 +544,11 @@ object Widgets {
         val today = days.firstOrNull()
         views.setTextViewText(R.id.location, loc.name)
         views.setViewVisibility(R.id.loc_icon, if (loc.isDevice) View.VISIBLE else View.GONE)
-        views.setTextViewText(R.id.temp, fmt.temp(cur.temp))
+        views.setTextViewText(R.id.temp, nowTemp(data.settings, cur, fmt))
         views.setImageViewResource(R.id.icon, Condition.icon(cur.code, cur.isDay))
         views.setTextViewText(R.id.condition, headline(f, now, cur.code))
         views.setTextViewText(R.id.hilo, today?.let { "H ${fmt.temp(it.max)}  L ${fmt.temp(it.min)}" } ?: "")
-        fillHours(views, f, now, fmt, zone, ((w - 32) / 44).coerceIn(4, HOUR_SLOTS), style)
+        fillHours(views, f, now, fmt, zone, ((w - 32) / 44).coerceIn(4, HOUR_SLOTS), style, data.settings.widgetFeelsLike)
         for (i in 0 until DAY_ROWS) {
             val ids = rowSlots[i]
             val day = if (i < rowCount) days.getOrNull(i) else null

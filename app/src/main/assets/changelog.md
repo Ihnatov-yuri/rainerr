@@ -3,6 +3,10 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.1
+- **Day details:** rain amounts of three-hour blocks side by side no longer print over each other.
+- **Widgets:** a new switch in Settings, under Widgets, shows how warm it feels instead of the measured temperature.
+
 ## 1.1.0
 - **Day details:** the chart of an opened day shows the sky, the temperature and the rain for every three hours along the top.
 - **14-day forecast:** a rain amount under a day's icon stays centred and readable when no chance of rain is known.

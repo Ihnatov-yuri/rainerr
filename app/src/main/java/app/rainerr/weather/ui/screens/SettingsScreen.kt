@@ -230,6 +230,12 @@ fun SettingsScreen(
                         WidgetStyle.LIGHT -> "Light background"
                     }
                 }) { v -> onChange { it.copy(widgetStyle = v) } }
+                Toggle(
+                    "Feels like on widgets",
+                    "The widgets show what the temperature feels like, now and for the coming hours, as the app's Feels like " +
+                        "figures do. The highs and lows of the days stay measured.",
+                    settings.widgetFeelsLike,
+                ) { v -> onChange { it.copy(widgetFeelsLike = v) } }
                 BatteryRow(onOpenAppSettings)
             }
 

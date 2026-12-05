@@ -144,6 +144,35 @@ class ScreenshotTest {
         }
     }
 
+    /**
+     * Rain in the last two blocks of the day with the phone's text set large: the two amounts must not print
+     * over each other.
+     */
+    @Test
+    fun dayChartLateRain() {
+        paparazzi.unsafeUpdateConfig(DeviceConfig.PIXEL_6.copy(fontScale = 1.3f))
+        paparazzi.snapshot { lateRainDay() }
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun lateRainDay() {
+        val f = Fixtures.forecast()
+        val fmt = Format(AppSettings(), is24h = true)
+        val zone = Live.zone(f)
+        val day = Live.days(f)[1]
+        val hours = f.hourly.filter { it.time >= day.date && it.time < day.date + 86_400 }.map { h ->
+            val hour = java.time.Instant.ofEpochSecond(h.time).atZone(zone).hour
+            h.copy(precip = when (hour) { 19, 20 -> 0.1; 21 -> 0.4; 22 -> 0.9; 23 -> 1.1; else -> 0.0 }, precipProb = if (hour >= 19) 60 else 5)
+        }
+        RainerrTheme {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ComposeColor(0xFF1C64CF), ComposeColor(0xFF58AEEB))))) {
+                Column(Modifier.padding(32.dp)) {
+                    app.rainerr.weather.ui.components.DayDetails(day, fmt, zone, hours = hours)
+                }
+            }
+        }
+    }
+
     /** The same with the largest common font size, so nothing in the facts gets cut off. */
     @Test
     fun dayDetailsLargeText() = paparazzi.snapshot {
@@ -270,6 +299,34 @@ class ScreenshotTest {
         for (style in listOf(WidgetStyle.DARK, WidgetStyle.TRANSPARENT)) {
             pair.addView(
                 Widgets.previewNow(context, AppSettings(widgetStyle = style), paris, f, square).apply(context, pair),
+                android.widget.LinearLayout.LayoutParams((170 * d).toInt(), (170 * d).toInt()).apply { marginEnd = (12 * d).toInt() },
+            )
+        }
+        add(pair, 170)
+    }
+
+    /** The widgets set to show how warm it feels. */
+    @Test
+    fun widgetsFeelsLike() = widgetSheet(2200) { context, column, add ->
+        val f = Fixtures.forecast()
+        val big = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 360); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 200)
+        }
+        val s = AppSettings(widgetStyle = WidgetStyle.DARK, widgetFeelsLike = true)
+        add(Widgets.previewClock(context, s, paris, f, big).apply(context, column), 200)
+        add(Widgets.previewForecast(context, s, paris, f, big).apply(context, column), 170)
+        val tall = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 360); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 260)
+        }
+        add(Widgets.previewLarge(context, s, paris, f, tall).apply(context, column), 260)
+        val square = Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 170); putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 170)
+        }
+        val d = context.resources.displayMetrics.density
+        val pair = android.widget.LinearLayout(context)
+        for (style in listOf(WidgetStyle.DARK, WidgetStyle.TRANSPARENT)) {
+            pair.addView(
+                Widgets.previewNow(context, s.copy(widgetStyle = style), paris, f, square).apply(context, pair),
                 android.widget.LinearLayout.LayoutParams((170 * d).toInt(), (170 * d).toInt()).apply { marginEnd = (12 * d).toInt() },
             )
         }

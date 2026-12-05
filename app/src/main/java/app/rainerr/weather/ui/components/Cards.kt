@@ -1055,21 +1055,40 @@ private fun DayChart(
             // A block is three hours wide on the chart.
             val slotW = 3 * 3600 / span * size.width
             class Slot(val x: Float, val icon: androidx.compose.ui.graphics.painter.Painter,
-                       val temp: androidx.compose.ui.text.TextLayoutResult, val rain: androidx.compose.ui.text.TextLayoutResult?)
+                       val temp: androidx.compose.ui.text.TextLayoutResult, val rain: androidx.compose.ui.text.TextLayoutResult?, val rainX: Float)
+            // Over the block's middle hour, in line with the bars and the wind arrows the chart draws at each hour.
+            val mids = slots.map { i -> x((hours[i].time + hours[minOf(i + 3, hours.size) - 1].time) / 2) }
+            // The amounts are laid out together, so two wet blocks side by side never print over each other:
+            // "0.2 mm" is wider than a block on a phone, and the last block sits close to the edge.
+            val wet = slotRain.indices.filter { slotRain[it] != null }
+            val rainGap = 4.dp.toPx()
+            fun rainLayout(scale: Float, unit: Boolean, force: Boolean = false): Pair<List<androidx.compose.ui.text.TextLayoutResult>, FloatArray>? {
+                val style = slotRainStyle.copy(fontSize = slotRainStyle.fontSize * scale)
+                val laid = wet.map { n -> measurer.measure(slotRain[n]!!.let { if (unit) it else it.substringBeforeLast(' ') }, style) }
+                val xs = FloatArray(wet.size) { mids[wet[it]] }
+                fun half(k: Int) = laid[k].size.width / 2f
+                fun apart(k: Int) = half(k - 1) + half(k) + rainGap
+                // Pushed right of the left edge and of the one before, then left of the right edge and of the one after.
+                for (k in xs.indices) xs[k] = maxOf(xs[k], half(k), if (k > 0) xs[k - 1] + apart(k) else 0f)
+                for (k in xs.indices.reversed()) xs[k] = minOf(xs[k], size.width - half(k), if (k < xs.lastIndex) xs[k + 1] - apart(k + 1) else Float.MAX_VALUE)
+                // Still overlapping, off the chart, or moved so far it reads as the next block's: does not fit.
+                val fits = xs.indices.all { k ->
+                    xs[k] - half(k) >= -0.5f && (k == 0 || xs[k] - xs[k - 1] >= apart(k) - 0.5f) &&
+                        kotlin.math.abs(xs[k] - mids[wet[k]]) <= slotW / 2
+                }
+                return if (fits || force) laid to xs else null
+            }
+            // The unit stays where it can, set smaller if need be; only when even that is too wide does it go.
+            val rains = if (wet.isEmpty()) null else
+                rainLayout(1f, true) ?: rainLayout(0.85f, true) ?: rainLayout(0.7f, true) ?: rainLayout(1f, false) ?: rainLayout(0.7f, false, force = true)
             val strip = slots.mapIndexed { n, i ->
                 val end = minOf(i + 3, hours.size)
                 val temp = measurer.measure(fmt.temp(median(shown.subList(i, end))), slotTempStyle)
-                val rain = slotRain[n]?.let { text ->
-                    // The unit always stays: where "0.25 in" is wider than its block, it is set smaller to fit.
-                    val full = measurer.measure(text, slotRainStyle)
-                    val room = slotW - 4.dp.toPx()
-                    if (full.size.width <= room) full
-                    else measurer.measure(text, slotRainStyle.copy(fontSize = slotRainStyle.fontSize * (room / full.size.width).coerceAtLeast(0.7f)))
-                }
-                val half = maxOf(iconPx, temp.size.width.toFloat(), rain?.size?.width?.toFloat() ?: 0f) / 2
-                // Over the block's middle hour, in line with the bars and the wind arrows the chart draws at each hour.
-                val mid = x((hours[i].time + hours[end - 1].time) / 2)
-                Slot(mid.coerceIn(half, (size.width - half).coerceAtLeast(half)), slotIcons[n], temp, rain)
+                val k = wet.indexOf(n)
+                val rain = if (k >= 0) rains?.first?.get(k) else null
+                val half = maxOf(iconPx, temp.size.width.toFloat()) / 2
+                val sx = mids[n].coerceIn(half, (size.width - half).coerceAtLeast(half))
+                Slot(sx, slotIcons[n], temp, rain, if (rain != null) rains!!.second[k] else sx)
             }
             val grid = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
             // Wind every three hours: where it blows to, how fast, coloured by strength.
@@ -1146,7 +1165,7 @@ private fun DayChart(
                     translate(slot.x - iconPx / 2, 0f) { with(slot.icon) { draw(Size(iconPx, iconPx)) } }
                     val ty = iconPx + 2.dp.toPx()
                     drawText(slot.temp, topLeft = Offset(slot.x - slot.temp.size.width / 2f, ty))
-                    slot.rain?.let { drawText(it, topLeft = Offset(slot.x - it.size.width / 2f, ty + slot.temp.size.height)) }
+                    slot.rain?.let { drawText(it, topLeft = Offset(slot.rainX - it.size.width / 2f, ty + slot.temp.size.height)) }
                 }
                 if (rainLabel != null && sx.isNaN()) drawText(rainLabel, topLeft = Offset(size.width - rainLabel.size.width, 0f))
                 if (now in start..hours.last().time) {

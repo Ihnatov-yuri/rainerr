@@ -66,6 +66,8 @@ data class AppSettings(
     val riding: RidingLimits = RidingLimits(),
     /** Draws how warm each hour feels as a second curve over the measured temperature. */
     val feelsLikeCurve: Boolean = false,
+    /** The widgets show how warm it feels, now and for the coming hours, instead of the measured temperature. */
+    val widgetFeelsLike: Boolean = false,
     /** Android 12+: menus, lists and dialogs take their colours from the wallpaper (Material You). */
     val dynamicColor: Boolean = true,
     /** Which cards the forecast page shows, and in what order. */
