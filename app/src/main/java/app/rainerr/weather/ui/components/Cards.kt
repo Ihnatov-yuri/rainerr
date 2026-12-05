@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -690,10 +691,14 @@ fun DailyCard(
                     Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Image(painterResource(Condition.icon(d.code, true)), null, Modifier.size(30.dp))
                         // From 20% up: "5%" under a rain icon only adds noise. The details give the amount.
+                        // Without a chance in the data (the MET Norway fallback has none) the amount stands in.
+                        // A label wider than the column ("12.4 mm", "100%" at a large font) stays on one line
+                        // and centred under the icon: wrapped or clipped, it shrank to "12.4" at the left edge.
                         if ((prob ?: 0) >= 20 || (prob == null && amount >= 0.1)) {
                             Text(
                                 if (prob != null) "$prob%" else fmt.precip(amount), style = MaterialTheme.typography.labelSmall,
-                                color = RainBlue, fontWeight = FontWeight.Medium, maxLines = 1,
+                                color = RainBlue, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
+                                textAlign = TextAlign.Center, modifier = Modifier.wrapContentWidth(unbounded = true),
                             )
                         }
                     }
