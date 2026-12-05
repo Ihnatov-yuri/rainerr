@@ -909,8 +909,9 @@ private fun FactText(text: String) {
 }
 
 /**
- * The day hour by hour: the temperature as a curve with its high and low marked, precipitation as
- * bars along the bottom, and under the time axis the wind every three hours as an arrow with its speed.
+ * The day hour by hour: along the top every three hours the sky as an icon, the temperature and, when it
+ * is wet, how much falls; below that the temperature as a curve with its high and low marked, precipitation
+ * as bars along the bottom, and under the time axis the wind every three hours as an arrow with its speed.
  * Everything is laid out once per size and data, not on every frame.
  */
 @Composable
@@ -937,8 +938,25 @@ private fun DayChart(
         } ?: "") + "."
     // The wind strip needs its own band under the time axis.
     val windBand = if (windy.isEmpty()) 0.dp else 42.dp
+    // Every three hours along the top, in the same columns as the wind: the sky, the temperature and, when
+    // the three hours are wet, how much falls in them. So the day reads at a glance, without sliding a finger.
+    val slots = remember(hours, zone) { hours.indices.filter { Instant.ofEpochSecond(hours[it].time).atZone(zone).hour % 3 == 0 } }
+    val slotIcons = slots.map { i ->
+        val block = hours.subList(i, minOf(i + 3, hours.size))
+        painterResource(Condition.icon(slotCode(block), block[block.size / 2].isDay))
+    }
+    val slotRain = remember(hours, slots) { slots.map { i -> hours.subList(i, minOf(i + 3, hours.size)).sumOf { it.precip ?: 0.0 } } }
+    val slotTempStyle = TextStyle(color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    val slotRainStyle = TextStyle(color = RainBlue, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    // The strip grows with the font size, so its figures never run into the high's label.
+    val stripBand = if (slots.isEmpty()) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) {
+        (SlotIcon.toPx() + 2.dp.toPx() + measurer.measure("0°", slotTempStyle).size.height +
+            (if (slotRain.any { it >= 0.1 }) measurer.measure("0", slotRainStyle).size.height else 0)).toDp()
+    }
+    // Without a strip the slider's figures use a 30 dp lane; the strip takes its place and adds room for the high.
+    val extra = if (slots.isEmpty()) 0.dp else stripBand - 14.dp
     Spacer(
-        modifier.fillMaxWidth().height(146.dp + windBand).clearAndSetSemantics { contentDescription = spoken }
+        modifier.fillMaxWidth().height(146.dp + windBand + extra).clearAndSetSemantics { contentDescription = spoken }
             // Touch and slide across the chart for the figures at any moment, as in Apple Weather. The chart
             // keeps the touch, so sliding sideways does not scroll the page and a tap does not close the day.
             .pointerInput(hours) {
@@ -959,7 +977,10 @@ private fun DayChart(
             .drawWithCache {
             // A strip along the top holds the slider's figures, so they never cover the curve.
             val lane = 30.dp.toPx()
-            val top = lane + 6.dp.toPx()
+            val stripH = stripBand.toPx()
+            val top = if (slots.isEmpty()) lane + 6.dp.toPx() else stripH + 22.dp.toPx()
+            // The slider's figures sit in the middle of the strip, over the icons they hide while a finger is down.
+            val laneTop = ((stripH - lane) / 2).coerceAtLeast(0f)
             val bottom = size.height - 18.dp.toPx() - windBand.toPx()
             val start = hours.first().time
             val span = (hours.last().time - start).coerceAtLeast(3600).toFloat()
@@ -1003,7 +1024,22 @@ private fun DayChart(
             // A label every six hours along the bottom.
             val ticks = hours.filter { Instant.ofEpochSecond(it.time).atZone(zone).hour % 6 == 0 }
                 .map { x(it.time) to measurer.measure(fmt.hour(it.time, zone), axisStyle) }
-            val rainLabel = if (total >= 0.1) measurer.measure(fmt.precip(total), rainStyle) else null
+            // The day's total only without the strip: the strip gives the amount of every wet three hours.
+            val rainLabel = if (total >= 0.1 && slots.isEmpty()) measurer.measure(fmt.precip(total), rainStyle) else null
+            val iconPx = SlotIcon.toPx()
+            val slotW = if (slots.size >= 2) x(hours[slots[1]].time) - x(hours[slots[0]].time) else size.width
+            class Slot(val x: Float, val icon: androidx.compose.ui.graphics.painter.Painter,
+                       val temp: androidx.compose.ui.text.TextLayoutResult, val rain: androidx.compose.ui.text.TextLayoutResult?)
+            val strip = slots.mapIndexed { n, i ->
+                val temp = measurer.measure(fmt.temp(shown[i]), slotTempStyle)
+                val rain = slotRain[n].takeIf { it >= 0.1 }?.let { mm ->
+                    val full = measurer.measure(fmt.precip(mm), slotRainStyle)
+                    // Where "0.25 in" is wider than its column, the number alone: the unit is in the day's line above.
+                    if (full.size.width <= slotW - 4.dp.toPx()) full else measurer.measure(fmt.precip(mm).substringBefore(' '), slotRainStyle)
+                }
+                val half = maxOf(iconPx, temp.size.width.toFloat(), rain?.size?.width?.toFloat() ?: 0f) / 2
+                Slot(x(hours[i].time).coerceIn(half, (size.width - half).coerceAtLeast(half)), slotIcons[n], temp, rain)
+            }
             val grid = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
             // Wind every three hours: where it blows to, how fast, coloured by strength.
             val arrowR = 7.dp.toPx()
@@ -1060,9 +1096,9 @@ private fun DayChart(
                     val label = measurer.measure(text)
                     val w = label.size.width + 20.dp.toPx()
                     val left = (px - w / 2).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
-                    drawLine(Color.White.copy(alpha = 0.85f), Offset(px, lane), Offset(px, bottom), 1.5.dp.toPx())
-                    drawRoundRect(Color(0xFF16283F).copy(alpha = 0.92f), Offset(left, 0f), Size(w, lane), CornerRadius(lane / 2))
-                    drawText(label, topLeft = Offset(left + 10.dp.toPx(), (lane - label.size.height) / 2))
+                    drawLine(Color.White.copy(alpha = 0.85f), Offset(px, laneTop + lane), Offset(px, bottom), 1.5.dp.toPx())
+                    drawRoundRect(Color(0xFF16283F).copy(alpha = 0.92f), Offset(left, laneTop), Size(w, lane), CornerRadius(lane / 2))
+                    drawText(label, topLeft = Offset(left + 10.dp.toPx(), laneTop + (lane - label.size.height) / 2))
                     val dot = Offset(px, y(v))
                     drawCircle(Color.Black.copy(alpha = 0.35f), 8.dp.toPx(), dot)
                     drawCircle(Color.White, 6.5.dp.toPx(), dot)
@@ -1073,7 +1109,13 @@ private fun DayChart(
                     val lx = (p.x - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
                     // The high is labelled above its point, the low below.
                     val ly = if (idx == hiIdx) p.y - label.size.height - 4.dp.toPx() else p.y + 5.dp.toPx()
-                    drawText(label, topLeft = Offset(lx, ly.coerceAtLeast(0f)))
+                    drawText(label, topLeft = Offset(lx, ly.coerceAtLeast(stripH)))
+                }
+                if (sx.isNaN()) for (slot in strip) {
+                    translate(slot.x - iconPx / 2, 0f) { with(slot.icon) { draw(Size(iconPx, iconPx)) } }
+                    val ty = iconPx + 2.dp.toPx()
+                    drawText(slot.temp, topLeft = Offset(slot.x - slot.temp.size.width / 2f, ty))
+                    slot.rain?.let { drawText(it, topLeft = Offset(slot.x - it.size.width / 2f, ty + slot.temp.size.height)) }
                 }
                 if (rainLabel != null && sx.isNaN()) drawText(rainLabel, topLeft = Offset(size.width - rainLabel.size.width, 0f))
                 if (now in start..hours.last().time) {
@@ -1094,6 +1136,22 @@ private fun DayChart(
             }
         }
     )
+}
+
+/** Size of the sky icons along the top of the day chart. */
+private val SlotIcon = 20.dp
+
+/**
+ * The sky for three hours of the day chart. Wet hours decide: a wet hour can carry a dry code (for example
+ * "Cloudy" with 0.4 mm), and then the icon shows rain, or snow below freezing. Otherwise the middle hour.
+ */
+private fun slotCode(block: List<Hour>): Int {
+    val wettest = block.maxBy { it.precip ?: 0.0 }
+    if ((wettest.precip ?: 0.0) < 0.1) return block[block.size / 2].code
+    return when (Condition.sky(wettest.code)) {
+        Sky.DRIZZLE, Sky.RAIN, Sky.SLEET, Sky.SNOW, Sky.THUNDER -> wettest.code
+        else -> if (wettest.temp <= 0.0) 71 else 61
+    }
 }
 
 /**
