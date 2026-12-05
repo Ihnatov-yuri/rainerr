@@ -1,7 +1,10 @@
 package app.rainerr.weather.wear
 
+import app.rainerr.weather.data.Current
 import app.rainerr.weather.data.Forecast
+import app.rainerr.weather.data.Hour
 import app.rainerr.weather.domain.Condition
+import app.rainerr.weather.domain.Feels
 import app.rainerr.weather.domain.Format
 import app.rainerr.weather.domain.Live
 
@@ -45,9 +48,23 @@ object WatchText {
     fun highLow(f: Forecast, fmt: Format, now: Long): String? =
         Live.today(f, now)?.let { "${fmt.temp(it.max)} / ${fmt.temp(it.min)}" }
 
-    /** "Partly cloudy · 14° / 6°", for a long slot. */
-    fun nowLong(f: Forecast, fmt: Format, now: Long): String {
+    /**
+     * The temperature now: measured, or how warm it feels when "Feels like on widgets" is on, the same
+     * figure the phone's widgets show.
+     */
+    fun nowTemp(cur: Current, feelsLike: Boolean): Double = if (feelsLike) Feels.now(cur) else cur.temp
+
+    /** An hour's temperature, as the phone's widgets show it. */
+    fun hourTemp(h: Hour, feelsLike: Boolean): Double = if (feelsLike) Feels.forHour(h) else h.temp
+
+    /**
+     * "14° Partly cloudy · 16° / 6°", for a long slot; "Feels like 12° · Partly cloudy · 16° / 6°" when the
+     * figures are how warm it feels. The high and low stay measured, as on the phone.
+     */
+    fun nowLong(f: Forecast, fmt: Format, now: Long, feelsLike: Boolean = false): String {
         val cur = Live.current(f, now)
-        return listOfNotNull("${fmt.temp(cur.temp)} ${Condition.label(cur.code)}", highLow(f, fmt, now)).joinToString(" · ")
+        val first = if (feelsLike) "Feels like ${fmt.temp(nowTemp(cur, true))} · ${Condition.label(cur.code)}"
+        else "${fmt.temp(cur.temp)} ${Condition.label(cur.code)}"
+        return listOfNotNull(first, highLow(f, fmt, now)).joinToString(" · ")
     }
 }

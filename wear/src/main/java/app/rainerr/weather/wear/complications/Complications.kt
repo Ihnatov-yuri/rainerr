@@ -54,17 +54,22 @@ abstract class RainerrComplication : SuspendingComplicationDataSourceService() {
     abstract fun build(type: ComplicationType, p: WatchPayload, fmt: Format, now: Long): ComplicationData?
 }
 
-/** Temperature and sky now; in a long slot also the condition and today's high and low. */
+/**
+ * Temperature and sky now; in a long slot also the condition and today's high and low. With "Feels like on
+ * widgets" on, the temperature is how warm it feels, as on the phone's widgets.
+ */
 class NowComplication : RainerrComplication() {
     override fun build(type: ComplicationType, p: WatchPayload, fmt: Format, now: Long): ComplicationData? {
         val f = p.forecast
         val cur = Live.current(f, now)
+        val feelsLike = p.settings.widgetFeelsLike
+        val temp = fmt.temp(WatchText.nowTemp(cur, feelsLike))
         val res = Condition.icon(cur.code, cur.isDay)
-        val desc = text("${fmt.temp(cur.temp)}, ${Condition.label(cur.code)} in ${p.location.name}")
+        val desc = text("${if (feelsLike) "Feels like $temp" else temp}, ${Condition.label(cur.code)} in ${p.location.name}")
         return when (type) {
-            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text(fmt.temp(cur.temp)), desc)
+            ComplicationType.SHORT_TEXT -> ShortTextComplicationData.Builder(text(temp), desc)
                 .setMonochromaticImage(mono(res)).setSmallImage(small(res)).setTapAction(openApp).build()
-            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(text(WatchText.nowLong(f, fmt, now)), desc)
+            ComplicationType.LONG_TEXT -> LongTextComplicationData.Builder(text(WatchText.nowLong(f, fmt, now, feelsLike)), desc)
                 .setTitle(text(p.location.name)).setMonochromaticImage(mono(res)).setSmallImage(small(res))
                 .setTapAction(openApp).build()
             else -> null

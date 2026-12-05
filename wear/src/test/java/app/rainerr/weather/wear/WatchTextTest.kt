@@ -70,4 +70,26 @@ class WatchTextTest {
         assertEquals("${us.temp(today.max)} / ${us.temp(today.min)}", WatchText.highLow(f, us, now))
         assertTrue(WatchText.nowLong(f, us, now).contains(us.temp(Live.current(f, now).temp)))
     }
+
+    /** With "Feels like on widgets" on, the figure now is the phone's feels-like one; the high and low stay measured. */
+    @Test
+    fun feelsLikeFollowsTheWidgetSwitch() {
+        // Cold and windy, so how warm it feels is well below the measured temperature.
+        val base = forecast()
+        val f = base.copy(
+            current = base.current.copy(temp = 2.0, windSpeed = 30.0, humidity = 80),
+            hourly = base.hourly.map { it.copy(temp = 2.0, windSpeed = 30.0, humidity = 80) },
+        )
+        val cur = Live.current(f, now)
+        val feels = app.rainerr.weather.domain.Feels.now(cur)
+        assertTrue(feels < cur.temp - 2)
+        assertEquals(cur.temp, WatchText.nowTemp(cur, feelsLike = false), 0.0)
+        assertEquals(feels, WatchText.nowTemp(cur, feelsLike = true), 0.0)
+        val long = WatchText.nowLong(f, fmt, now, feelsLike = true)
+        assertTrue(long, long.startsWith("Feels like ${fmt.temp(feels)} · "))
+        assertTrue(long, long.endsWith(WatchText.highLow(f, fmt, now)!!))
+        val h = Live.upcomingHours(f, now).first()
+        assertEquals(app.rainerr.weather.domain.Feels.forHour(h), WatchText.hourTemp(h, feelsLike = true), 0.0)
+        assertEquals(h.temp, WatchText.hourTemp(h, feelsLike = false), 0.0)
+    }
 }

@@ -69,13 +69,15 @@ class ForecastTile : TileService() {
         val cur = Live.current(f, now)
         val rain = WatchText.rain(f, fmt, now)
         val hours = Live.upcomingHours(f, now).drop(1).take(4)
+        val feelsLike = p.settings.widgetFeelsLike
 
         val main = LayoutElementBuilders.Row.Builder()
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .addContent(image(Condition.icon(cur.code, cur.isDay), 44f))
             .addContent(spacer(width = 6f))
-            .addContent(text(fmt.temp(cur.temp), 40f, WHITE, bold = true))
-            .build()
+            .addContent(text(fmt.temp(WatchText.nowTemp(cur, feelsLike)), 40f, WHITE, bold = true))
+        // With "Feels like on widgets" on, a small mark after the figure, as on the phone's widgets.
+        if (feelsLike) main.addContent(spacer(width = 4f)).addContent(text("feels\nlike", 11f, DIM, maxLines = 2))
 
         val strip = LayoutElementBuilders.Row.Builder().setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_TOP)
         hours.forEachIndexed { i, h ->
@@ -85,7 +87,7 @@ class ForecastTile : TileService() {
                     .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
                     .addContent(text(fmt.hour(h.time, zone), 11f, DIM))
                     .addContent(image(Condition.icon(h.code, h.isDay), 22f))
-                    .addContent(text(fmt.temp(h.temp), 13f, WHITE))
+                    .addContent(text(fmt.temp(WatchText.hourTemp(h, feelsLike)), 13f, WHITE))
                     .build(),
             )
         }
@@ -93,7 +95,7 @@ class ForecastTile : TileService() {
         return LayoutElementBuilders.Column.Builder()
             .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
             .addContent(text(p.location.name, 12f, DIM))
-            .addContent(main)
+            .addContent(main.build())
             .addContent(text(listOfNotNull(Condition.label(cur.code), WatchText.highLow(f, fmt, now)).joinToString(" · "), 12f, WHITE))
             .addContent(spacer(height = 2f))
             .addContent(text(WatchText.rainSentence(f, fmt, now), 12f, if (rain.wet) RAIN else DIM, maxLines = 2))

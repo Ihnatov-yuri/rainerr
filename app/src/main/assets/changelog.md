@@ -3,6 +3,9 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.2
+- **Watch:** with Feels like on widgets switched on, the watch tile and the temperature complication show how warm it feels too.
+
 ## 1.1.1
 - **Day details:** rain amounts of three-hour blocks side by side no longer print over each other.
 - **Widgets:** a new switch in Settings, under Widgets, shows how warm it feels instead of the measured temperature.
