@@ -909,8 +909,8 @@ private fun FactText(text: String) {
 }
 
 /**
- * The day hour by hour: along the top every three hours the sky as an icon, the temperature and, when it
- * is wet, how much falls; below that the temperature as a curve with its high and low marked, precipitation
+ * The day hour by hour: along the top, for each block of three hours, the sky as an icon, the median
+ * temperature and, when it is wet, the total that falls in the block; below that the temperature as a curve with its high and low marked, precipitation
  * as bars along the bottom, and under the time axis the wind every three hours as an arrow with its speed.
  * Everything is laid out once per size and data, not on every frame.
  */
@@ -938,8 +938,9 @@ private fun DayChart(
         } ?: "") + "."
     // The wind strip needs its own band under the time axis.
     val windBand = if (windy.isEmpty()) 0.dp else 42.dp
-    // Every three hours along the top, in the same columns as the wind: the sky, the temperature and, when
-    // the three hours are wet, how much falls in them. So the day reads at a glance, without sliding a finger.
+    // Every three hours along the top, one figure set per block (00 to 03, 03 to 06, ...), placed in the
+    // middle of its block: the sky, the median temperature of the block's hours and, when the block is wet,
+    // the total that falls in those three hours. So the day reads at a glance, without sliding a finger.
     val slots = remember(hours, zone) { hours.indices.filter { Instant.ofEpochSecond(hours[it].time).atZone(zone).hour % 3 == 0 } }
     val slotIcons = slots.map { i ->
         val block = hours.subList(i, minOf(i + 3, hours.size))
@@ -1031,14 +1032,17 @@ private fun DayChart(
             class Slot(val x: Float, val icon: androidx.compose.ui.graphics.painter.Painter,
                        val temp: androidx.compose.ui.text.TextLayoutResult, val rain: androidx.compose.ui.text.TextLayoutResult?)
             val strip = slots.mapIndexed { n, i ->
-                val temp = measurer.measure(fmt.temp(shown[i]), slotTempStyle)
+                val end = minOf(i + 3, hours.size)
+                val temp = measurer.measure(fmt.temp(median(shown.subList(i, end))), slotTempStyle)
                 val rain = slotRain[n].takeIf { it >= 0.1 }?.let { mm ->
                     val full = measurer.measure(fmt.precip(mm), slotRainStyle)
                     // Where "0.25 in" is wider than its column, the number alone: the unit is in the day's line above.
                     if (full.size.width <= slotW - 4.dp.toPx()) full else measurer.measure(fmt.precip(mm).substringBefore(' '), slotRainStyle)
                 }
                 val half = maxOf(iconPx, temp.size.width.toFloat(), rain?.size?.width?.toFloat() ?: 0f) / 2
-                Slot(x(hours[i].time).coerceIn(half, (size.width - half).coerceAtLeast(half)), slotIcons[n], temp, rain)
+                // An hour runs from its time stamp on, so the block ends an hour after its last stamp.
+                val mid = x((hours[i].time + hours[end - 1].time + 3600) / 2)
+                Slot(mid.coerceIn(half, (size.width - half).coerceAtLeast(half)), slotIcons[n], temp, rain)
             }
             val grid = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
             // Wind every three hours: where it blows to, how fast, coloured by strength.
@@ -1136,6 +1140,13 @@ private fun DayChart(
             }
         }
     )
+}
+
+/** The middle value: for a block of three hours the one between the warmest and the coldest. */
+private fun median(values: List<Double>): Double {
+    val sorted = values.sorted()
+    val m = sorted.size / 2
+    return if (sorted.size % 2 == 1) sorted[m] else (sorted[m - 1] + sorted[m]) / 2
 }
 
 /** Size of the sky icons along the top of the day chart. */
