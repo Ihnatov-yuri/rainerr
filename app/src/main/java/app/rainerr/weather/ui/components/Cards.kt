@@ -688,10 +688,11 @@ fun DailyCard(
                         // A label wider than the column ("12.4 mm", "100%" at a large font) stays on one line
                         // and centred under the icon: wrapped or clipped, it shrank to "12.4" at the left edge.
                         if ((prob ?: 0) >= 20 || (prob == null && amount >= 0.1)) {
-                            Text(
-                                if (prob != null) "$prob%" else fmt.precip(amount), style = MaterialTheme.typography.labelSmall,
-                                color = RainBlue, fontWeight = FontWeight.Medium, maxLines = 1, softWrap = false,
-                                textAlign = TextAlign.Center, modifier = Modifier.wrapContentWidth(unbounded = true),
+                            CentredLabel(
+                                if (prob != null) "$prob%" else fmt.precip(amount),
+                                MaterialTheme.typography.labelSmall.copy(color = RainBlue, fontWeight = FontWeight.Medium),
+                                // 4 dp past each side of the column, into the free space by the date and the low.
+                                maxWidth = 52.dp,
                             )
                         }
                     }
@@ -724,6 +725,25 @@ fun DailyCard(
             }
         }
     }
+}
+
+/**
+ * One line of text centred in its column. It may reach past the column up to [maxWidth] in all, evenly on
+ * both sides; wider than that, it is set smaller to fit instead of covering what is next to it.
+ */
+@Composable
+private fun CentredLabel(text: String, style: TextStyle, maxWidth: Dp) {
+    val measurer = rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val fitted = remember(text, style, density, maxWidth) {
+        val width = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width
+        val room = with(density) { maxWidth.toPx() }
+        if (width <= room) style else style.copy(fontSize = style.fontSize * (room / width).coerceAtLeast(0.7f))
+    }
+    Text(
+        text, style = fitted, maxLines = 1, softWrap = false, textAlign = TextAlign.Center,
+        modifier = Modifier.wrapContentWidth(unbounded = true),
+    )
 }
 
 /** Days a forecast is dependable for; later days are shown as a trend. */
@@ -932,23 +952,34 @@ private fun DayChart(
     // The wind strip needs its own band under the time axis.
     val windBand = if (windy.isEmpty()) 0.dp else 42.dp
     // Every three hours along the top, one figure set per block (00 to 03, 03 to 06, ...), placed in the
-    // middle of its block: the sky, the median temperature of the block's hours and, when the block is wet,
+    // middle hour of its block: the sky, the median temperature of the block's hours and, when the block is wet,
     // the total that falls in those three hours. So the day reads at a glance, without sliding a finger.
     val slots = remember(hours, zone) { hours.indices.filter { Instant.ofEpochSecond(hours[it].time).atZone(zone).hour % 3 == 0 } }
     val slotIcons = slots.map { i ->
         val block = hours.subList(i, minOf(i + 3, hours.size))
         painterResource(Condition.icon(slotCode(block), block[block.size / 2].isDay))
     }
-    val slotRain = remember(hours, slots) { slots.map { i -> hours.subList(i, minOf(i + 3, hours.size)).sumOf { it.precip ?: 0.0 } } }
+    // A block's total, with its unit, only when it is measurable and does not round to "0 in".
+    val slotRain = slots.map { i ->
+        val mm = hours.subList(i, minOf(i + 3, hours.size)).sumOf { it.precip ?: 0.0 }
+        fmt.precip(mm).takeIf { mm >= 0.1 && it != fmt.precip(0.0) }
+    }
     val slotTempStyle = TextStyle(color = TextDim, fontSize = 11.sp, fontWeight = FontWeight.Medium)
     val slotRainStyle = TextStyle(color = RainBlue, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-    // The strip grows with the font size, so its figures never run into the high's label.
-    val stripBand = if (slots.isEmpty()) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) {
-        (SlotIcon.toPx() + 2.dp.toPx() + measurer.measure("0°", slotTempStyle).size.height +
-            (if (slotRain.any { it >= 0.1 }) measurer.measure("0", slotRainStyle).size.height else 0)).toDp()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val anyWet = slotRain.any { it != null }
+    // The strip, and the room under it for the high's label, grow with the font size, so the figures and
+    // the label never run into each other or into the curve. Measured once per font size.
+    val (stripBand, hiRoom) = remember(slots.isEmpty(), anyWet, density) {
+        with(density) {
+            val strip = if (slots.isEmpty()) 0f else SlotIcon.toPx() + 2.dp.toPx() + measurer.measure("0°", slotTempStyle).size.height +
+                (if (anyWet) measurer.measure("0", slotRainStyle).size.height else 0)
+            strip.toDp() to (measurer.measure("0°", valueStyle).size.height + 8.dp.toPx()).toDp()
+        }
     }
-    // Without a strip the slider's figures use a 30 dp lane; the strip takes its place and adds room for the high.
-    val extra = if (slots.isEmpty()) 0.dp else stripBand - 14.dp
+    // Without a strip the slider's figures use a 30 dp lane that the high's label may reach into; the strip
+    // takes that lane's place and the high's label gets its own room under it.
+    val extra = if (slots.isEmpty()) 0.dp else stripBand + hiRoom - 36.dp
     Spacer(
         modifier.fillMaxWidth().height(146.dp + windBand + extra).clearAndSetSemantics { contentDescription = spoken }
             // Touch and slide across the chart for the figures at any moment, as in Apple Weather. The chart
@@ -972,7 +1003,7 @@ private fun DayChart(
             // A strip along the top holds the slider's figures, so they never cover the curve.
             val lane = 30.dp.toPx()
             val stripH = stripBand.toPx()
-            val top = if (slots.isEmpty()) lane + 6.dp.toPx() else stripH + 22.dp.toPx()
+            val top = if (slots.isEmpty()) lane + 6.dp.toPx() else stripH + hiRoom.toPx()
             // The slider's figures sit in the middle of the strip, over the icons they hide while a finger is down.
             val laneTop = ((stripH - lane) / 2).coerceAtLeast(0f)
             val bottom = size.height - 18.dp.toPx() - windBand.toPx()
@@ -1021,20 +1052,23 @@ private fun DayChart(
             // The day's total only without the strip: the strip gives the amount of every wet three hours.
             val rainLabel = if (total >= 0.1 && slots.isEmpty()) measurer.measure(fmt.precip(total), rainStyle) else null
             val iconPx = SlotIcon.toPx()
-            val slotW = if (slots.size >= 2) x(hours[slots[1]].time) - x(hours[slots[0]].time) else size.width
+            // A block is three hours wide on the chart.
+            val slotW = 3 * 3600 / span * size.width
             class Slot(val x: Float, val icon: androidx.compose.ui.graphics.painter.Painter,
                        val temp: androidx.compose.ui.text.TextLayoutResult, val rain: androidx.compose.ui.text.TextLayoutResult?)
             val strip = slots.mapIndexed { n, i ->
                 val end = minOf(i + 3, hours.size)
                 val temp = measurer.measure(fmt.temp(median(shown.subList(i, end))), slotTempStyle)
-                val rain = slotRain[n].takeIf { it >= 0.1 }?.let { mm ->
-                    val full = measurer.measure(fmt.precip(mm), slotRainStyle)
-                    // Where "0.25 in" is wider than its column, the number alone: the unit is in the day's line above.
-                    if (full.size.width <= slotW - 4.dp.toPx()) full else measurer.measure(fmt.precip(mm).substringBefore(' '), slotRainStyle)
+                val rain = slotRain[n]?.let { text ->
+                    // The unit always stays: where "0.25 in" is wider than its block, it is set smaller to fit.
+                    val full = measurer.measure(text, slotRainStyle)
+                    val room = slotW - 4.dp.toPx()
+                    if (full.size.width <= room) full
+                    else measurer.measure(text, slotRainStyle.copy(fontSize = slotRainStyle.fontSize * (room / full.size.width).coerceAtLeast(0.7f)))
                 }
                 val half = maxOf(iconPx, temp.size.width.toFloat(), rain?.size?.width?.toFloat() ?: 0f) / 2
-                // An hour runs from its time stamp on, so the block ends an hour after its last stamp.
-                val mid = x((hours[i].time + hours[end - 1].time + 3600) / 2)
+                // Over the block's middle hour, in line with the bars and the wind arrows the chart draws at each hour.
+                val mid = x((hours[i].time + hours[end - 1].time) / 2)
                 Slot(mid.coerceIn(half, (size.width - half).coerceAtLeast(half)), slotIcons[n], temp, rain)
             }
             val grid = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()))
@@ -1106,7 +1140,7 @@ private fun DayChart(
                     val lx = (p.x - label.size.width / 2f).coerceIn(0f, size.width - label.size.width)
                     // The high is labelled above its point, the low below.
                     val ly = if (idx == hiIdx) p.y - label.size.height - 4.dp.toPx() else p.y + 5.dp.toPx()
-                    drawText(label, topLeft = Offset(lx, ly.coerceAtLeast(stripH)))
+                    drawText(label, topLeft = Offset(lx, ly.coerceAtLeast(stripH + 2.dp.toPx())))
                 }
                 if (sx.isNaN()) for (slot in strip) {
                     translate(slot.x - iconPx / 2, 0f) { with(slot.icon) { draw(Size(iconPx, iconPx)) } }
