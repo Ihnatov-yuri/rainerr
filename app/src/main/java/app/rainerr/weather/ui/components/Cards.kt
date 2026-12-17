@@ -1036,8 +1036,14 @@ private fun DayChart(
             val barMax = (bottom - top) * 0.3f
             val hiIdx = shown.indices.maxBy { shown[it] }
             val loIdx = shown.indices.minBy { shown[it] }
-            val hiLabel = measurer.measure(fmt.temp(shown[hiIdx]), valueStyle)
-            val loLabel = measurer.measure(fmt.temp(shown[loIdx]), valueStyle)
+            // The day's row gives the measured low and high. A feels-like curve says so on its own marks, or
+            // "20°" on the chart reads as a mistake next to "17°" in the row.
+            fun mark(v: Double) = androidx.compose.ui.text.buildAnnotatedString {
+                if (feelsLike) withStyle(androidx.compose.ui.text.SpanStyle(color = TextDim, fontSize = 11.sp)) { append("feels ") }
+                append(fmt.temp(v))
+            }
+            val hiLabel = measurer.measure(mark(shown[hiIdx]), valueStyle)
+            val loLabel = measurer.measure(mark(shown[loIdx]), valueStyle)
             /** A value between the hours, for the moment under the finger. */
             fun at(values: List<Double>, t: Long): Double {
                 val k = ((t - start) / 3600.0).coerceIn(0.0, (hours.size - 1).toDouble())

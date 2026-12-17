@@ -71,7 +71,7 @@ class WeatherRepository(
                 // Keep the location's own time zone from the last successful forecast when we have one.
                 val zone = previous?.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() }
                     ?: ZoneId.of(TimeZone.getDefault().id)
-                val f = MetNo.toForecast(location.id, metPoints, zone)
+                val f = MetNo.toForecast(location.id, metPoints, zone, lat = location.lat, lon = location.lon)
                 f.copy(
                     daily = NormalsStore.apply(f.daily, normals.await(), zone),
                     airQuality = if (air == null) previous?.airQuality else air.await().getOrNull(),

@@ -1,10 +1,12 @@
 package app.rainerr.weather.data
 
 import kotlinx.serialization.json.JsonObject
+import app.rainerr.weather.domain.Astro
 import java.io.IOException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * MET Norway Locationforecast 2.0 (ECMWF-based globally, MEPS 2.5 km in the Nordics).
@@ -124,9 +126,13 @@ object MetNo {
         return ModelRun(MODEL_ID, LABEL, highs, lows, precip)
     }
 
-    /** Builds a complete forecast from MET Norway alone (used only when Open-Meteo fails). */
+    /**
+     * Builds a complete forecast from MET Norway alone (used only when Open-Meteo fails). With [lat] and
+     * [lon] each day also gets its sunrise and sunset, which MET Norway does not send.
+     */
     fun toForecast(
         locationId: String, points: List<Point>, zone: ZoneId, now: Long = System.currentTimeMillis() / 1000,
+        lat: Double? = null, lon: Double? = null,
     ): Forecast {
         val upcoming = points.filter { it.time >= now - 3600 }.ifEmpty { points }
         val first = upcoming.first()
@@ -138,7 +144,9 @@ object MetNo {
             pressure = first.pressure, windSpeed = first.windMs?.times(3.6), windDir = first.windDir?.toInt(),
             dewPoint = first.dewPoint, uv = first.uv,
         )
-        val hourly = upcoming.filter { it.symbol1h != null }.take(48).map {
+        // Every hourly step: MET Norway is hourly for about two and a half days, and each of those days
+        // needs its own hours for its chart. Later steps are 6 hours apart and have no 1-hour symbol.
+        val hourly = upcoming.filter { it.symbol1h != null }.map {
             Hour(
                 time = it.time, temp = it.temp, code = symbolToWmo(it.symbol1h), isDay = isDay(it.symbol1h, it.time, zone),
                 precip = it.precip1h, windSpeed = it.windMs?.times(3.6), windDir = it.windDir?.toInt(),
@@ -151,12 +159,18 @@ object MetNo {
         val byDate = points.groupBy { Instant.ofEpochSecond(it.time).atZone(zone).toLocalDate() }
         val daily = byDate.entries.sortedBy { it.key }.filter { it.value.size >= 2 }.map { (date, pts) ->
             val midday = pts.minBy { kotlin.math.abs(Instant.ofEpochSecond(it.time).atZone(zone).hour - 12) }
+            val from = date.atStartOfDay(zone).toEpochSecond()
+            val sun = if (lat != null && lon != null) {
+                Astro.sunRiseSet(from, date.plusDays(1).atStartOfDay(zone).toEpochSecond(), lat, lon)
+            } else null
             Day(
-                date = date.atStartOfDay(zone).toEpochSecond(),
+                date = from,
                 code = symbolToWmo(midday.symbol6h ?: midday.symbol1h),
                 max = pts.maxOf { rangeAt[it.time]?.first ?: it.temp }, min = pts.minOf { rangeAt[it.time]?.second ?: it.temp },
                 precipSum = pts.sumOf { precipAt[it.time] ?: 0.0 },
                 windMax = pts.mapNotNull { it.windMs }.maxOrNull()?.times(3.6),
+                windDir = dominantDirection(pts),
+                sunrise = sun?.first, sunset = sun?.second,
             )
         }
         return Forecast(
@@ -164,6 +178,23 @@ object MetNo {
             model = LABEL, usedFallback = true, current = current,
             hourly = hourly.ifEmpty { throw IOException("No hourly data") }, daily = daily,
         )
+    }
+
+    /**
+     * Where the wind mostly comes from over [pts], in degrees: the directions averaged as vectors and
+     * weighted by speed, so a strong westerly is not cancelled by a calm easterly. Null without any wind.
+     */
+    internal fun dominantDirection(pts: List<Point>): Int? {
+        var x = 0.0
+        var y = 0.0
+        for (p in pts) {
+            val dir = p.windDir ?: continue
+            val v = p.windMs ?: continue
+            x += v * kotlin.math.sin(Math.toRadians(dir))
+            y += v * kotlin.math.cos(Math.toRadians(dir))
+        }
+        if (x == 0.0 && y == 0.0) return null
+        return ((Math.toDegrees(kotlin.math.atan2(x, y)) + 360) % 360).roundToInt() % 360
     }
 
     /** Symbols like "cloudy" or "rain" carry no day/night suffix; fall back to local daytime hours. */

@@ -76,6 +76,35 @@ class ParsingTest {
     }
 
     @Test
+    fun metNoFallbackDaysKeepWindDirectionSunTimesAndEveryHour() {
+        val pts = MetNo.parse(Fixtures.json("metno.json"))
+        val zone = ZoneId.of("Europe/Paris")
+        val f = MetNo.toForecast("x", pts, zone, now = pts.first().time, lat = 48.85, lon = 2.35)
+        // Every hourly step is kept, not only the first 48, so the third day still gets its chart.
+        assertEquals(pts.count { it.symbol1h != null }, f.hourly.size)
+        assertTrue(f.daily.all { it.windDir != null })
+        for (d in f.daily) {
+            val rise = d.sunrise ?: error("no sunrise on ${d.date}")
+            val set = d.sunset ?: error("no sunset on ${d.date}")
+            // Paris in late November and early December: up at about 08:15, down at about 16:55.
+            val r = java.time.Instant.ofEpochSecond(rise).atZone(zone).toLocalTime()
+            val s = java.time.Instant.ofEpochSecond(set).atZone(zone).toLocalTime()
+            assertTrue("sunrise $r", r.hour == 8)
+            assertTrue("sunset $s", s.hour == 16 || (s.hour == 17 && s.minute < 10))
+        }
+    }
+
+    @Test
+    fun dominantWindDirectionIsWeightedBySpeed() {
+        fun p(dir: Double, ms: Double) = MetNo.Point(0, 0.0, null, null, ms, dir, null, null, null, null, null, null, null)
+        // Across north: 350° and 10° average to 0°, not 180°.
+        assertEquals(0, MetNo.dominantDirection(listOf(p(350.0, 5.0), p(10.0, 5.0))))
+        // A strong westerly outweighs a light easterly.
+        assertEquals(270, MetNo.dominantDirection(listOf(p(270.0, 10.0), p(90.0, 2.0))))
+        assertEquals(null, MetNo.dominantDirection(listOf(p(90.0, 0.0))))
+    }
+
+    @Test
     fun mapsMetNoSymbols() {
         assertEquals(0, MetNo.symbolToWmo("clearsky_day"))
         assertEquals(80, MetNo.symbolToWmo("lightrainshowers_night"))

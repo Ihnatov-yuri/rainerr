@@ -5,6 +5,8 @@ The release workflow publishes the section as the release notes, and the app sho
 
 ## 1.1.2
 - **Watch:** with Feels like on widgets switched on, the watch tile and the temperature complication show how warm it feels too.
+- **Full day details when MET Norway stands in:** when Open-Meteo cannot be reached, opened days again show the wind direction, sunrise and sunset, and every day with hourly figures gets its chart, not only the first two.
+- **Feels-like chart explained:** with Feels like on, the high and low on a day's chart read "feels 20°", so they no longer look wrong next to the measured 17° in the day's row.
 
 ## 1.1.1
 - **Day details:** rain amounts of three-hour blocks side by side no longer print over each other.

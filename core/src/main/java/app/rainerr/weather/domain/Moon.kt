@@ -76,6 +76,28 @@ object Astro {
     }
 
     /**
+     * When the Sun rises and sets between [from] and [to] (epoch seconds), or null for either when it does
+     * not, as in the polar night or the midnight sun. The -0.833° is the usual allowance for the Sun's
+     * radius and the bending of light near the horizon.
+     */
+    fun sunRiseSet(from: Long, to: Long, lat: Double, lon: Double): Pair<Long?, Long?> {
+        val step = 10 * 60L
+        var rise: Long? = null
+        var set: Long? = null
+        var t = from
+        var prev = sunAltitude(t, lat, lon) + 0.833
+        while (t < to && (rise == null || set == null)) {
+            val next = t + step
+            val alt = sunAltitude(next, lat, lon) + 0.833
+            if (prev < 0 && alt >= 0 && rise == null) rise = t + (step * -prev / (alt - prev)).toLong()
+            if (prev >= 0 && alt < 0 && set == null) set = t + (step * prev / (prev - alt)).toLong()
+            prev = alt
+            t = next
+        }
+        return rise to set
+    }
+
+    /**
      * When the Moon rises and sets between [from] and [to] (epoch seconds), or null for either when it
      * does not. A rise counts when its upper edge clears the horizon; the 0.125° allows for the Moon's
      * parallax, its size and the bending of light near the ground.
