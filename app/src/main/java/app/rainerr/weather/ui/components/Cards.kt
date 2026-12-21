@@ -639,11 +639,12 @@ fun DailyCard(
             val amount = d.precipSum ?: 0.0
             val prob = d.precipProb
             // Chance and amount belong together: "25%" alone does not say how much falls.
-            val wet = amount >= 0.1 || (prob ?: 0) >= 20
+            val chance = dayChance(d)
+            val wet = amount >= 0.1 || chance != null
             val riding = if (showRiding) Riding.day(d, ridingLimits) else null
             val spoken = buildString {
                 append("$name ${fmt.dayMonth(d.date, zone)}, ${Condition.label(d.code)}, high ${fmt.temp(d.max)}, low ${fmt.temp(d.min)}")
-                if (wet && prob != null) append(", $prob% chance of precipitation")
+                if (chance != null) append(", $chance% chance of precipitation")
                 if (wet) append(", ${fmt.precip(amount)}")
                 if (riding?.level == Riding.Level.GOOD) append(", good for motorcycling")
                 spread[d.date]?.let { r -> append(", models range from ${fmt.temp(r.start)} to ${fmt.temp(r.endInclusive)}") }
@@ -687,9 +688,9 @@ fun DailyCard(
                         // Without a chance in the data (the MET Norway fallback has none) the amount stands in.
                         // A label wider than the column ("12.4 mm", "100%" at a large font) stays on one line
                         // and centred under the icon: wrapped or clipped, it shrank to "12.4" at the left edge.
-                        if ((prob ?: 0) >= 20 || (prob == null && amount >= 0.1)) {
+                        if (chance != null || (prob == null && amount >= 0.1)) {
                             CentredLabel(
-                                if (prob != null) "$prob%" else fmt.precip(amount),
+                                if (chance != null) "$chance%" else fmt.precip(amount),
                                 MaterialTheme.typography.labelSmall.copy(color = RainBlue, fontWeight = FontWeight.Medium),
                                 // 4 dp past each side of the column, into the free space by the date and the low.
                                 maxWidth = 52.dp,
@@ -788,13 +789,28 @@ private fun precipWord(code: Int): String = when (Condition.sky(code)) {
     else -> "precipitation"
 }
 
+/**
+ * The chance of precipitation worth showing next to a day, from 20% up, or null.
+ *
+ * The chance and the amount come from different sources: the chance is the share of Open-Meteo's
+ * ensemble runs that give at least 0.1 mm in some hour of the day, the amount is the main model's. Far
+ * ahead they often disagree, and "41%" under a sun on a day the main model keeps dry reads as a mistake.
+ * So the chance is shown only for a day with a measurable amount, or one whose amount is not known.
+ */
+internal fun dayChance(d: Day): Int? {
+    val prob = d.precipProb ?: return null
+    if (prob < 20) return null
+    val amount = d.precipSum ?: return prob
+    return prob.takeIf { amount >= 0.1 }
+}
+
 /** How wet a day gets: "No precipitation expected." or "40% chance of rain, about 2.1 mm over the day." */
 internal fun dayRainText(d: Day, fmt: Format): String {
     val amount = d.precipSum ?: 0.0
     val word = precipWord(d.code)
     return when {
         amount < 0.1 && (d.precipProb ?: 0) < 20 -> "No precipitation expected."
-        amount < 0.1 -> "${d.precipProb}% chance of $word, hardly measurable."
+        amount < 0.1 -> "Most likely dry: under 0.1 mm expected. Some forecasts give a few drops (${d.precipProb}% chance)."
         d.precipProb != null -> "${d.precipProb}% chance of $word, about ${fmt.precip(amount)} over the day."
         else -> "About ${fmt.precip(amount)} of $word over the day."
     }
