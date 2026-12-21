@@ -3,6 +3,9 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.4
+- **Clock widget opens your clock:** tapping the time opens the phone's clock app on its main screen, instead of whichever app handles alarms. Everywhere else, the footer included, a tap opens the weather.
+
 ## 1.1.3
 - **Widgets stay current:** the widgets are drawn again on the hour, when the latest reading gets old and every 5 minutes while a rain countdown is on show. Before, a widget could show hours that had already passed, an old temperature or a countdown that had run out until the next refresh.
 - **No more "41%" under a sun:** a day's chance of rain is shown only when some rain worth measuring is expected. Far ahead, the chance (how many forecast runs give a few drops) and the amount (from the main forecast) can disagree; such a day now reads "Most likely dry" with the chance in its details.

@@ -343,13 +343,31 @@ object Widgets {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private fun openAlarms(context: Context): PendingIntent {
-        val alarms = Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return if (alarms.resolveActivity(context.packageManager) != null) {
-            PendingIntent.getActivity(context, 2, alarms, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        } else {
-            openApp(context)
-        }
+    /**
+     * A tap on the time opens the phone's own clock app on its main screen, as the system clock widgets
+     * do. "Show alarms" alone opens whichever app claims alarms, often a third-party alarm app or a
+     * chooser; the clock app is the one that claims it as the default, else the built-in one.
+     */
+    private fun openClock(context: Context): PendingIntent {
+        val alarms = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        val target = clockPackage(context)?.let { context.packageManager.getLaunchIntentForPackage(it) }
+            ?: alarms.takeIf { it.resolveActivity(context.packageManager) != null }
+            ?: return openApp(context)
+        target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return PendingIntent.getActivity(context, 2, target, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** The clock app: the default for alarms when one is set, else the built-in app that handles alarms. */
+    internal fun clockPackage(context: Context): String? {
+        val pm = context.packageManager
+        val alarms = Intent(AlarmClock.ACTION_SHOW_ALARMS)
+        // With no default set, this resolves to the system's chooser ("android"), which is no clock.
+        pm.resolveActivity(alarms, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            ?.takeIf { it != "android" && pm.getLaunchIntentForPackage(it) != null }
+            ?.let { return it }
+        val all = pm.queryIntentActivities(alarms, 0).map { it.activityInfo }
+        val builtIn = all.firstOrNull { (it.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 }
+        return (builtIn ?: all.firstOrNull())?.packageName?.takeIf { pm.getLaunchIntentForPackage(it) != null }
     }
 
     private fun refreshIntent(context: Context, cls: Class<*>): PendingIntent = PendingIntent.getBroadcast(
@@ -384,7 +402,10 @@ object Widgets {
         views.setViewVisibility(R.id.condition, if (w >= 200) View.VISIBLE else View.GONE)
 
         if (interactive) {
-            views.setOnClickPendingIntent(R.id.clock_area, openAlarms(context))
+            // The whole widget opens the weather, the footer and the gaps included; only the time opens
+            // the clock and the refresh icon refreshes.
+            views.setOnClickPendingIntent(R.id.root, openApp(context))
+            views.setOnClickPendingIntent(R.id.clock_area, openClock(context))
             views.setOnClickPendingIntent(R.id.weather_area, openApp(context))
             views.setOnClickPendingIntent(R.id.hourly, openApp(context))
             views.setOnClickPendingIntent(R.id.refresh, refreshIntent(context, ClockWeatherWidget::class.java))
