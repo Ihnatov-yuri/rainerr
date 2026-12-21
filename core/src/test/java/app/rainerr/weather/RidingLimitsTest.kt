@@ -46,6 +46,80 @@ class RidingLimitsTest {
         assertTrue(defaults.gustyKmh in RidingLimits.GUSTY_KMH)
     }
 
+    // ---- Rain at night does not spoil a riding day ----------------------------------------------------
+
+    /** A mild, calm day: 24 hours, daylight from 08:00 to 17:00, with [rain] mm in each listed hour. */
+    private fun dayWithRain(rain: Map<Int, Double>, code: (Int) -> Int = { h -> if (h in rain) 61 else 1 }): Day {
+        val hours = (0 until 24).map { h ->
+            Hour(time = h * 3600L, temp = 18.0, code = code(h), isDay = h in 8..16, precip = rain[h] ?: 0.0, windSpeed = 10.0)
+        }
+        val d = Day(date = 0, code = 61, max = 20.0, min = 12.0, precipSum = hours.sumOf { it.precip ?: 0.0 }, windMax = 15.0)
+        return Riding.withRidingHours(d, hours)
+    }
+
+    @Test
+    fun rainOnlyAtNightLeavesAGoodRidingDay() {
+        // 6 mm between 01:00 and 05:00, dry all the riding hours: good, where the whole day's 6 mm made it poor.
+        val night = dayWithRain((1..5).associateWith { 1.2 })
+        assertEquals(0.0, night.rideRain!!, 1e-9)
+        assertEquals(Level.GOOD, Riding.day(night, defaults).level)
+        // Rain in daylight still counts as before.
+        val afternoon = dayWithRain((13..15).associateWith { 1.0 })
+        assertEquals(Level.POOR, Riding.day(afternoon, defaults).level)
+        assertEquals(listOf("rain"), Riding.day(afternoon, defaults).reasons)
+        // A rider who also rides in the dark keeps the whole day's rain.
+        assertEquals(Level.POOR, Riding.day(night, defaults.copy(darkCounts = false)).level)
+    }
+
+    @Test
+    fun theRidingHoursRunFromAnHourBeforeSunriseToTwoAfterSunset() {
+        // Sunrise 08:15 and sunset 16:55: the riding hours are 07:15 to 18:55.
+        fun at(hour: Int, sunTimes: Boolean = true): Day {
+            val hours = (0 until 24).map { h ->
+                Hour(time = h * 3600L, temp = 18.0, code = 1, isDay = h in 8..16, precip = if (h == hour) 2.0 else 0.0, windSpeed = 10.0)
+            }
+            val d = Day(date = 0, code = 61, max = 20.0, min = 12.0, precipSum = 2.0, windMax = 15.0)
+                .let { if (sunTimes) it.copy(sunrise = 8 * 3600L + 15 * 60, sunset = 16 * 3600L + 55 * 60) else it }
+            return Riding.withRidingHours(d, hours)
+        }
+        assertEquals(Level.POOR, Riding.day(at(7), defaults).level) // the hour before sunrise
+        assertEquals(Level.POOR, Riding.day(at(18), defaults).level) // the ride home after sunset
+        assertEquals(Level.GOOD, Riding.day(at(6), defaults).level)
+        assertEquals(Level.GOOD, Riding.day(at(19), defaults).level)
+        // Without sun times, the daylight hours of the data (08:00 to 17:00) stand in for them.
+        assertEquals(Level.POOR, Riding.day(at(7, sunTimes = false), defaults).level)
+        assertEquals(Level.POOR, Riding.day(at(18, sunTimes = false), defaults).level)
+        assertEquals(Level.GOOD, Riding.day(at(20, sunTimes = false), defaults).level)
+    }
+
+    @Test
+    fun twilightStretchesTheBestRidingHoursWhenSwitchedOn() {
+        // A good day in every way, with daylight from 08:00 to 17:00 (the hours starting 08:00 to 16:00).
+        val hours = (0 until 24).map { h -> Hour(time = h * 3600L, temp = 18.0, code = 1, isDay = h in 8..16, precip = 0.0, windSpeed = 10.0) }
+        assertEquals(8 * 3600L to 17 * 3600L, Riding.bestWindow(hours, defaults))
+        // Twilight: from 07:00, an hour before the first daylight, to 19:00, two hours after the last.
+        assertEquals(7 * 3600L to 19 * 3600L, Riding.bestWindow(hours, defaults.copy(twilight = true)))
+        // It changes nothing for a rider who rides in the dark anyway.
+        assertEquals(0L to 24 * 3600L, Riding.bestWindow(hours, defaults.copy(darkCounts = false, twilight = true)))
+        assertFalse(RidingLimits().twilight)
+    }
+
+    @Test
+    fun thunderAtNightLeavesAGoodRidingDay() {
+        val stormyNight = dayWithRain(mapOf(2 to 3.0)) { h -> if (h == 2) 95 else 1 }.copy(code = 95)
+        assertEquals(Level.GOOD, Riding.day(stormyNight, defaults).level)
+        assertEquals(Level.POOR, Riding.day(stormyNight, defaults.copy(darkCounts = false)).level)
+    }
+
+    @Test
+    fun aDayWithoutItsHoursIsJudgedWhole() {
+        // Beyond the hourly data: nothing is known about when it rains, so all of it counts.
+        val d = Day(date = 0, code = 61, max = 20.0, min = 12.0, precipSum = 6.0, windMax = 15.0)
+        val partial = (0 until 10).map { h -> Hour(time = h * 3600L, temp = 18.0, code = 1, isDay = h >= 8, precip = 0.0) }
+        assertEquals(d, Riding.withRidingHours(d, partial))
+        assertEquals(Level.POOR, Riding.day(d, defaults).level)
+    }
+
     @Test
     fun defaultDaysGetExactlyTheOldVerdicts() {
         val codes = listOf(0, 2, 45, 61, 66, 73, 95)

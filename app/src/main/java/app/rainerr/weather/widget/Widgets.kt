@@ -185,8 +185,11 @@ object Widgets {
      */
     private fun scheduleRedraw(context: Context, atSec: Long) {
         val alarms = context.getSystemService(android.app.AlarmManager::class.java) ?: return
-        // A few seconds past the change, so the new hour has begun when the widgets are drawn.
-        runCatching { alarms.set(android.app.AlarmManager.RTC, atSec * 1000 + 5_000, redrawIntent(context)) }
+        // A few seconds past the change, so the new hour has begun when the widgets are drawn. A plain set()
+        // may be put off by several minutes; a one-minute window keeps it on time without waking the phone.
+        runCatching {
+            alarms.setWindow(android.app.AlarmManager.RTC, atSec * 1000 + 5_000, 60_000, redrawIntent(context))
+        }
     }
 
     private fun redrawIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(

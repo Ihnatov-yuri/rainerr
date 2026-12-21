@@ -32,8 +32,11 @@ class DailySummaryTest {
     fun summaryNamesPlaceHighLowSkyRainAndRide() {
         val s = DailySummaryText.build("Paris", forecast, fmt, riding = true, now = morning)!!
         assertEquals("Paris · High 6°, low 1°", s.title)
+        // The day's 1.0 mm falls almost all at night: only rain in daylight counts against a ride.
+        val today = forecast.daily.first { it.rideRain != null && it.precipSum == 1.0 }
+        assertTrue("daylight rain ${today.rideRain}", today.rideRain!! <= 0.2)
         assertEquals(
-            "Mostly clear, 25% chance of precipitation, about 1.0 mm over the day. Poor for motorcycling: rain, cool.",
+            "Mostly clear, 25% chance of precipitation, about 1.0 mm over the day. Fair for motorcycling: cool.",
             s.body,
         )
     }

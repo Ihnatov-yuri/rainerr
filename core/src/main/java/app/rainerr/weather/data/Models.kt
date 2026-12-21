@@ -94,6 +94,14 @@ data class Day(
     val normalWetChance: Double? = null,
     /** Average precipitation on those wet dates, mm. */
     val normalWetAmount: Double? = null,
+    /**
+     * Precipitation in the riding hours only (an hour before sunrise to two hours after sunset), mm, for
+     * the riding outlook: rain deep in the night, when nobody rides, does not spoil the day. Null without
+     * the day's hours, then [precipSum] counts.
+     */
+    val rideRain: Double? = null,
+    /** The weather of those riding hours, where thunder deep in the night does not count. Null without the hours. */
+    val rideCode: Int? = null,
 )
 
 @Serializable

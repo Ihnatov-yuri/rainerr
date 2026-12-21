@@ -6,6 +6,9 @@ The release workflow publishes the section as the release notes, and the app sho
 ## 1.1.3
 - **Widgets stay current:** the widgets are drawn again on the hour, when the latest reading gets old and every 5 minutes while a rain countdown is on show. Before, a widget could show hours that had already passed, an old temperature or a countdown that had run out until the next refresh.
 - **No more "41%" under a sun:** a day's chance of rain is shown only when some rain worth measuring is expected. Far ahead, the chance (how many forecast runs give a few drops) and the amount (from the main forecast) can disagree; such a day now reads "Most likely dry" with the chance in its details.
+- **Night rain no longer spoils a riding day:** only rain and thunder from an hour before sunrise to two hours after sunset count for the riding tag. Rain that falls deep in the night leaves a dry, mild day good for riding.
+- **Clearer riding setting:** "Darkness counts against a ride" is now "I ride only in daylight", and its description says what it does. Switched off, the whole day's rain counts.
+- **Twilight riding, if you like:** a new "Include twilight" switch under "I ride only in daylight" lets the best riding hours start an hour before sunrise and run until two hours after sunset. Off by default.
 
 ## 1.1.2
 - **Watch:** with Feels like on widgets switched on, the watch tile and the temperature complication show how warm it feels too.

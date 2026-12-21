@@ -525,10 +525,17 @@ private fun RidingRows(settings: AppSettings, onChange: ((RidingLimits) -> Ridin
         onChange { it.copy(gustyKmh = v) }
     }
     Toggle(
-        "Darkness counts against a ride",
-        "Best riding hours end at sunset, and the ride planner marks times in the dark as less good.",
+        "I ride only in daylight",
+        "Best riding hours end at sunset, the ride planner marks times in the dark as less good, and rain or thunder at night does not spoil a riding day.",
         r.darkCounts,
     ) { v -> onChange { it.copy(darkCounts = v) } }
+    if (r.darkCounts) {
+        Toggle(
+            "Include twilight",
+            "Best riding hours can start an hour before sunrise and run until two hours after sunset.",
+            r.twilight,
+        ) { v -> onChange { it.copy(twilight = v) } }
+    }
     val defaults = RidingLimits()
     Link(
         "Reset riding limits", "The defaults: good means ${Riding.goodMeans(defaults, fmt)}, in daylight.",

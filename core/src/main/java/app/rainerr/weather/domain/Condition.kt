@@ -25,13 +25,17 @@ object Condition {
      * for thunder at any hour. Otherwise the daylight [hours] decide, rain included: a few tenths
      * of a millimetre or one overcast hour do not make a sunny day "Rain" or "Cloudy".
      */
-    fun dayCode(apiCode: Int, precipSum: Double?, hours: List<app.rainerr.weather.data.Hour>): Int {
+    fun dayCode(
+        apiCode: Int, precipSum: Double?, hours: List<app.rainerr.weather.data.Hour>,
+        /** False for the daylight-only weather of the riding outlook: then thunder at night does not count. */
+        nightCounts: Boolean = true,
+    ): Int {
         val light = hours.filter { it.isDay }
         // Too few hours to judge (polar night, or beyond the hourly data): trust the API.
         if (light.size < 6) return apiCode
         if (light.any { sky(it.code) == Sky.THUNDER }) return light.first { sky(it.code) == Sky.THUNDER }.code
         // Thunder in the night still marks the day: the bright hours after it would read "Clear".
-        if (sky(apiCode) == Sky.THUNDER) return apiCode
+        if (nightCounts && sky(apiCode) == Sky.THUNDER) return apiCode
         val wet = light.filter { (it.precip ?: 0.0) >= 0.1 && sky(it.code) in WET }
         if (wet.size >= 3 || (wet.isNotEmpty() && (precipSum ?: 0.0) >= 2.0)) {
             // The kind of precipitation most of the wet hours have.

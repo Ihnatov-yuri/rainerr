@@ -23,8 +23,17 @@ data class RidingLimits(
     val windyKmh: Double = 30.0,
     /** Gusts from this speed on count against a ride, km/h. Used along a route, where gusts are known. */
     val gustyKmh: Double = 55.0,
-    /** Riding in the dark counts against a time: no best riding hours after sunset, and darkness is a drawback on a route. */
+    /**
+     * The rider rides only in daylight: no best riding hours after sunset, darkness is a drawback on a
+     * route, and rain or thunder deep in the night (more than two hours after sunset or one before
+     * sunrise) does not spoil a riding day.
+     */
     val darkCounts: Boolean = true,
+    /**
+     * With [darkCounts], the best riding hours may also take in the twilight: from an hour before sunrise
+     * to two hours after sunset, the same riding time the rain rule uses. Off by default.
+     */
+    val twilight: Boolean = false,
 ) {
     /** From this amount on, rain makes it poor. */
     val rainPoorMm: Double get() = maxOf(1.0, rainMm * 3)

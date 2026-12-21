@@ -171,7 +171,10 @@ object MetNo {
                 windMax = pts.mapNotNull { it.windMs }.maxOrNull()?.times(3.6),
                 windDir = dominantDirection(pts),
                 sunrise = sun?.first, sunset = sun?.second,
-            )
+            ).let { d ->
+                val end = date.plusDays(1).atStartOfDay(zone).toEpochSecond()
+                app.rainerr.weather.domain.Riding.withRidingHours(d, hourly.filter { it.time >= from && it.time < end })
+            }
         }
         return Forecast(
             locationId = locationId, timezone = zone.id, fetchedAt = System.currentTimeMillis(),

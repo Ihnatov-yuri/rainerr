@@ -174,7 +174,8 @@ object OpenMeteo {
         val described = daily.map { d ->
             // A day is 23 or 25 hours long when the clocks change.
             val end = Instant.ofEpochSecond(d.date).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toEpochSecond()
-            d.copy(code = Condition.dayCode(d.code, d.precipSum, hourly.filter { it.time >= d.date && it.time < end }))
+            val hours = hourly.filter { it.time >= d.date && it.time < end }
+            app.rainerr.weather.domain.Riding.withRidingHours(d.copy(code = Condition.dayCode(d.code, d.precipSum, hours)), hours)
         }
         return Primary(timezone, current, hourly, described, nowcast, root.double("elevation"))
     }
