@@ -147,6 +147,31 @@ class ParsingTest {
     }
 
     @Test
+    fun widgetsAreRedrawnWhenTheirFiguresChange() {
+        val now = 2_000_000_000L
+        val f = Fixtures.forecast(now)
+        val zone = Live.zone(f)
+        val dry = f.copy(nowcast = f.nowcast.map { it.copy(precip = 0.0) })
+        // Dry: at the next full hour of the place, sooner only while the fetched reading is still trusted.
+        val nextHour = java.time.Instant.ofEpochSecond(now).atZone(zone)
+            .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toEpochSecond()
+        assertEquals(minOf(nextHour, f.current.time + 45 * 60), Live.nextChange(dry, now))
+        // An hour on, the reading has expired: only the next hour is left.
+        val later = now + 3600
+        val nextAfter = java.time.Instant.ofEpochSecond(later).atZone(zone)
+            .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toEpochSecond()
+        assertEquals(nextAfter, Live.nextChange(dry, later))
+        assertTrue(Live.nextChange(dry, later) > later)
+        // A rain countdown on show moves in 5-minute steps.
+        val wet = f.copy(nowcast = f.nowcast.map { it.copy(precip = 0.5) })
+        val t = f.nowcast.first().time - 60
+        val hourAfterT = java.time.Instant.ofEpochSecond(t).atZone(zone)
+            .truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toEpochSecond()
+        val expected = listOfNotNull(t + 5 * 60, hourAfterT, (f.current.time + 45 * 60).takeIf { it > t }).min()
+        assertEquals(expected, Live.nextChange(wet, t))
+    }
+
+    @Test
     fun nowcastDescribesUpcomingRain() {
         val now = 2_000_000_000L
         val f = Fixtures.forecast(now)

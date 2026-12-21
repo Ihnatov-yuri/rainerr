@@ -81,11 +81,16 @@ class NowWidget : BaseWidget()
 /** Tall widget with the current weather, the next hours and the coming days. */
 class LargeWidget : BaseWidget()
 
-/** Re-renders widgets after clock, time zone, locale or app updates. */
+/** Sent by the alarm [Widgets] sets for the moment the widgets' figures go out of date. */
+const val ACTION_REDRAW = "app.rainerr.weather.action.REDRAW_WIDGETS"
+
+/** Re-renders widgets after clock, time zone, locale or app updates, and when their figures go out of date. */
 class SystemChangeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         launchAsync {
             Widgets.updateAll(context)
+            // The phone may have slept through the regular refresh: one is due when the data is too old.
+            if (intent.action == ACTION_REDRAW) Widgets.refreshIfStale(context)
             if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
                 // A new version may send the watch more than the last one did.
                 WatchSync.publishSoon(context)
@@ -167,7 +172,28 @@ object Widgets {
         for (id in largeIds) manager.updateAppWidget(id, renderLarge(context, data, manager.getAppWidgetOptions(id)))
         for (id in clockIds) manager.updateAppWidget(id, renderClock(context, data, manager.getAppWidgetOptions(id)))
         for (id in forecastIds) manager.updateAppWidget(id, renderForecast(context, data, manager.getAppWidgetOptions(id)))
+        data.forecast?.let { scheduleRedraw(context, Live.nextChange(it)) }
     }
+
+    /**
+     * Draws the widgets again at [atSec], when their figures go out of date: the hour row, the current
+     * hour, "today" and a rain countdown are worked out when a widget is drawn, and a widget keeps what
+     * it was drawn with. Without this, a widget drawn at 13:55 still started its hours at 14:00 at 16:30.
+     *
+     * The alarm does not wake the phone. Asleep, it goes off as soon as the phone wakes, so the widgets
+     * are right when someone looks at them and cost nothing while nobody does. A newer alarm replaces it.
+     */
+    private fun scheduleRedraw(context: Context, atSec: Long) {
+        val alarms = context.getSystemService(android.app.AlarmManager::class.java) ?: return
+        // A few seconds past the change, so the new hour has begun when the widgets are drawn.
+        runCatching { alarms.set(android.app.AlarmManager.RTC, atSec * 1000 + 5_000, redrawIntent(context)) }
+    }
+
+    private fun redrawIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, 0,
+        Intent(context, SystemChangeReceiver::class.java).setAction(ACTION_REDRAW),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 
     /**
      * Android 15+: the widget picker shows the widgets with the user's own place and weather.
@@ -233,10 +259,10 @@ object Widgets {
         return if (prob >= 15) "$prob%" else ""
     }
 
-    /** The chance of rain for a day, from 20% up, as in the app's 14-day list. */
+    /** The chance of rain for a day, by the same rule as the app's 14-day list ([dayChance]). */
     private fun dayRain(d: app.rainerr.weather.data.Day, fmt: Format): String {
-        val prob = d.precipProb ?: return if ((d.precipSum ?: 0.0) >= 0.1) fmt.precip(d.precipSum ?: 0.0) else ""
-        return if (prob >= 20) "$prob%" else ""
+        if (d.precipProb == null) return if ((d.precipSum ?: 0.0) >= 0.1) fmt.precip(d.precipSum ?: 0.0) else ""
+        return app.rainerr.weather.ui.components.dayChance(d)?.let { "$it%" } ?: ""
     }
 
     /**

@@ -32,6 +32,20 @@ object Live {
         )
     }
 
+    /**
+     * The next moment at which a view of [f] drawn at [now] goes out of date, even without new data: the
+     * next full hour in the forecast's time zone (a new current hour, the next hours, "today" at midnight),
+     * the moment [current] stops trusting the fetched reading, and, while a rain countdown is shown, its
+     * next 5-minute step. A widget is drawn once and then kept as it is, so it has to be drawn again then.
+     */
+    fun nextChange(f: Forecast, now: Long = nowSec()): Long {
+        val nextHour = Instant.ofEpochSecond(now).atZone(zone(f)).truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            .plusHours(1).toEpochSecond()
+        val readingExpires = (f.current.time + 45 * 60).takeIf { it > now }
+        val countdown = if (nowcastSummary(f, now) != null) now + 5 * 60 else null
+        return listOfNotNull(nextHour, readingExpires, countdown).min()
+    }
+
     fun todayEpochDay(f: Forecast, now: Long = nowSec()): Long =
         Instant.ofEpochSecond(now).atZone(zone(f)).toLocalDate().toEpochDay()
 
