@@ -1,6 +1,18 @@
 package app.rainerr.weather.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -18,7 +30,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -136,13 +147,6 @@ data class Look(
 
 val LocalLook = staticCompositionLocalOf { Look() }
 
-/** Cheap repeatable random number in 0..1 for a drop, so nothing has to be stored per drop. */
-private fun noise(a: Int, b: Int, c: Int): Float {
-    var h = a * 374761393 + b * 668265263 + c * 1274126177
-    h = (h xor (h ushr 13)) * 1103515245
-    return ((h xor (h ushr 16)) and 0xFFFF) / 65535f
-}
-
 /**
  * Rain landing on a card, as on a window: many fine beads of water with a bright lower rim. Each one
  * appears, the larger ones settle a little, and after a while it dries off and another lands elsewhere.
@@ -173,14 +177,14 @@ private fun RainOnGlass(seed: Int, modifier: Modifier) {
             val count = (size.width / density * (size.height / density) / 1500f * wetness).toInt().coerceIn(6, 80)
             for (i in 0 until count) {
                 // A drop stays for a good while, so the card reads as wet rather than busy.
-                val period = 14f + noise(seed, i, 0) * 22f
-                val local = t + noise(seed, i, 1) * period
+                val period = 14f + hash01(seed, i, 0) * 22f
+                val local = t + hash01(seed, i, 1) * period
                 val cycle = (local / period).toInt()
                 val u = local - cycle * period
                 // A new place for every landing.
-                val x = noise(seed + cycle * 31, i, 2) * size.width
-                var y = noise(seed + cycle * 31, i, 3) * size.height
-                val f = noise(seed + cycle * 31, i, 4)
+                val x = hash01(seed + cycle * 31, i, 2) * size.width
+                var y = hash01(seed + cycle * 31, i, 3) * size.height
+                val f = hash01(seed + cycle * 31, i, 4)
                 // Mostly fine beads with a few larger drops.
                 val full = (1.1f + f * f * f * 3.2f) * density
                 val alpha = ((period - u) / 3f).coerceIn(0f, 1f) * (u / 0.35f).coerceIn(0f, 1f)
@@ -710,9 +714,10 @@ fun DailyCard(
                         Modifier.weight(1f).padding(horizontal = 8.dp), fuzz = spread[d.date])
                     Text(fmt.temp(d.max), style = MaterialTheme.typography.bodyLarge, color = Color.White,
                         maxLines = 1, modifier = Modifier.width(38.dp))
+                    val turn = animateFloatAsState(if (expanded) 180f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "chevron")
                     Icon(
                         Icons.Filled.KeyboardArrowDown, null, tint = TextFaint,
-                        modifier = Modifier.size(18.dp).rotate(if (expanded) 180f else 0f),
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value },
                     )
                 }
                 AnimatedVisibility(expanded, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
@@ -1307,7 +1312,7 @@ private val Extreme = Color(0xFFB48CFF)
 /**
  * One metric: a number with its unit, a level in words and colour, and a scale bar that shows where
  * the value sits. [scale] colours make a gradient with a marker; without them the bar fills up to
- * [fraction] in the level colour. [detail] is the full explanation shown when the tile is tapped.
+ * [fraction] in the level colour. [detail] is the explanation, hidden until the tile is tapped.
  */
 private class Tile(
     val label: String,
@@ -1329,6 +1334,8 @@ fun DetailsGrid(
     dry: Live.DryOutlook = Live.DryOutlook.AllDry,
     /** The rider's own limits for the motorcycling tile. */
     ridingLimits: RidingLimits = RidingLimits(),
+    /** The label of a tile whose explanation is open from the start. */
+    openTile: String? = null,
 ) {
     val tiles = remember(f, current, today, fmt, tomorrow, ridingHours, zone, dry, ridingLimits) { buildList {
         Feels.now(current).let { fl ->
@@ -1466,93 +1473,137 @@ fun DetailsGrid(
             add(Tile("Visibility", fmt.distance(it), level, color, (it / 20_000).toFloat(), Format.visibilityLevel(it) + "."))
         }
     } }
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var open by rememberSaveable { mutableStateOf(openTile) }
     val look = LocalLook.current
     BoxWithConstraints {
-        // Large: two wide tiles per row that explain themselves. Compact: three per row on phones.
+        // Large: two wide tiles per row with big figures. Compact: three per row on phones.
         val large = look.largeTiles
+        val gap = if (large) 12.dp else 8.dp
         val columns = if (large) (maxWidth / 168.dp).toInt().coerceIn(2, 4) else (maxWidth / 112.dp).toInt().coerceIn(2, 5)
-        Column(verticalArrangement = Arrangement.spacedBy(if (large) 12.dp else 8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             tiles.chunked(columns).forEach { row ->
-                // Tiles of one row share the height of the tallest, whatever the length of their sentence.
-                Row(
-                    if (large) Modifier.height(IntrinsicSize.Min) else Modifier,
-                    horizontalArrangement = Arrangement.spacedBy(if (large) 12.dp else 8.dp),
-                ) {
-                    row.forEach { t -> TileView(t, selected = open == t.label, large = large) { open = if (open == t.label) null else t.label } }
-                    // A large tile left alone on the last row takes the full width; compact ones keep their size.
-                    if (!large) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
-                val shown = if (large) null else row.firstOrNull { it.label == open }
-                AnimatedVisibility(shown != null, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
-                    // The explanation opens right under the row of the tapped tile.
-                    val t = shown ?: return@AnimatedVisibility
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(look.veil)
-                            .border(1.dp, t.color.copy(alpha = 0.45f), RoundedCornerShape(16.dp)).padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(Modifier.padding(end = 10.dp).size(8.dp).clip(CircleShape).background(t.color))
-                        Text(t.detail, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                Column {
+                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                        row.forEachIndexed { i, t ->
+                            TileView(t, column = i, selected = open == t.label, large = large) { open = if (open == t.label) null else t.label }
+                        }
+                        // A large tile left alone on the last row takes the full width; compact ones keep their size.
+                        if (!large) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
+                    Explanation(row.firstOrNull { it.label == open }, gap)
                 }
             }
         }
     }
 }
 
+/**
+ * What the tapped tile of a row means, right under that row. It unfolds, folds away with its text still
+ * on it, and fades over to the next text when another tile of the same row is tapped.
+ */
 @Composable
-private fun RowScope.TileView(t: Tile, selected: Boolean, large: Boolean, onClick: () -> Unit) {
+private fun Explanation(tile: Tile?, gap: androidx.compose.ui.unit.Dp) {
+    val look = LocalLook.current
+    AnimatedContent(
+        tile, contentKey = { it?.label }, label = "explanation",
+        transitionSpec = {
+            (fadeIn(tween(180, delayMillis = 60)) togetherWith fadeOut(tween(120)))
+                .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.85f, stiffness = 420f) })
+        },
+    ) { t ->
+        if (t == null) { Spacer(Modifier.fillMaxWidth()); return@AnimatedContent }
+        val shape = RoundedCornerShape(16.dp)
+        Row(
+            Modifier.padding(top = gap).fillMaxWidth().clip(shape).background(look.veil)
+                .border(1.dp, t.color.copy(alpha = 0.45f), shape).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.padding(end = 10.dp).size(8.dp).clip(CircleShape).background(t.color))
+            Text(remember(t.detail) { unbreakable(t.detail) }, style = MaterialTheme.typography.bodySmall, color = TextDim)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, onClick: () -> Unit) {
     val look = LocalLook.current
     val shape = RoundedCornerShape(if (large) 22.dp else 18.dp)
     val number = t.value.substringBefore(' ')
     val unit = t.value.substringAfter(' ', "")
+    // The scale runs up to its value when the tile first comes into view, one column after the other. A
+    // refresh later on moves it from the old value to the new one. Still when the animations are off.
+    val intro = remember { Animatable(if (look.animated) 0f else 1f) }
+    var seen by remember { mutableStateOf(false) }
+    LaunchedEffect(seen, look.animated) {
+        if (!look.animated) intro.snapTo(1f)
+        else if (seen && intro.value < 1f) {
+            delay(column * 70L)
+            intro.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 70f))
+        }
+    }
+    val fraction = animateFloatAsState(t.fraction.coerceIn(0f, 1f), spring(stiffness = 90f), label = "scale")
+    val touch = remember { MutableInteractionSource() }
+    val pressed by touch.collectIsPressedAsState()
+    val press = animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 700f), label = "press")
+    val turn = animateFloatAsState(if (selected) 180f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "chevron")
+    val edge by animateColorAsState(if (selected) t.color.copy(alpha = 0.6f) else Color.Transparent, label = "edge")
     Box(
         Modifier
             .weight(1f)
-            .then(if (large) Modifier.fillMaxHeight() else Modifier)
+            .onVisibilityChanged(minFractionVisible = 0.4f) { if (it) seen = true }
+            .graphicsLayer { scaleX = press.value; scaleY = press.value }
             .clip(shape)
             .background(look.veil)
-            .then(if (selected) Modifier.border(1.dp, t.color.copy(alpha = 0.6f), shape) else Modifier.border(1.dp, LitEdge, shape))
-            // A large tile already shows its explanation, so there is nothing to open.
-            .then(if (large) Modifier else Modifier.clickable(onClickLabel = "Explain", onClick = onClick))
+            .border(1.dp, LitEdge, shape)
+            .border(1.dp, edge, shape)
+            .clickable(
+                interactionSource = touch, indication = LocalIndication.current,
+                onClickLabel = if (selected) "Hide explanation" else "Explain", onClick = onClick,
+            )
     ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = if (large) 16.dp else 12.dp, vertical = if (large) 14.dp else 10.dp)
-            .clearAndSetSemantics { contentDescription = "${t.label}: ${t.value}, ${t.level}. ${t.detail}" }
-    ) {
-        Text(t.label, style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
-            color = TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = if (large) 6.dp else 2.dp)) {
-            // Figures are set tight, about -0.025em; the unit beside them keeps normal spacing.
-            Text(number, style = if (large) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
-                color = Color.White, maxLines = 1, letterSpacing = if (large) (-0.8).sp else (-0.5).sp)
-            if (unit.isNotEmpty()) {
-                Text(unit, style = MaterialTheme.typography.labelMedium, color = TextDim, maxLines = 1,
-                    modifier = Modifier.padding(start = 3.dp, bottom = 3.dp))
-            }
-            if (t.windDir != null) {
-                // Arrow points where the wind blows to (meteorological direction + 180°).
-                Canvas(Modifier.padding(start = 6.dp, bottom = 6.dp).size(13.dp).rotate(t.windDir + 180f)) {
-                    val p = Path().apply {
-                        moveTo(size.width / 2, 0f); lineTo(size.width, size.height)
-                        lineTo(size.width / 2, size.height * 0.72f); lineTo(0f, size.height); close()
-                    }
-                    drawPath(p, t.color)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = if (large) 16.dp else 12.dp, vertical = if (large) 14.dp else 10.dp)
+                .clearAndSetSemantics { contentDescription = "${t.label}: ${t.value}, ${t.level}. ${t.detail}" }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(t.label, style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                    color = TextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // The compact tile has no room to spare; there the whole tile being a button has to do.
+                if (large) {
+                    Icon(Icons.Filled.KeyboardArrowDown, null, tint = TextFaint,
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = turn.value })
                 }
             }
+            Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = if (large) 6.dp else 2.dp)) {
+                // Figures are set tight, about -0.025em; the unit beside them keeps normal spacing.
+                Text(number, style = if (large) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.titleLarge,
+                    color = Color.White, maxLines = 1, letterSpacing = if (large) (-0.8).sp else (-0.5).sp,
+                    modifier = Modifier.alignByBaseline())
+                if (unit.isNotEmpty()) {
+                    Text(unit, style = MaterialTheme.typography.labelMedium, color = TextDim, maxLines = 1,
+                        modifier = Modifier.padding(start = 3.dp).alignByBaseline())
+                }
+                if (t.windDir != null) {
+                    // Arrow points where the wind blows to (meteorological direction + 180°); it swings in like a vane.
+                    Canvas(
+                        Modifier.padding(start = 6.dp, bottom = 6.dp).size(13.dp)
+                            .graphicsLayer { rotationZ = t.windDir + 180f - (1f - intro.value) * 140f }
+                    ) {
+                        val p = Path().apply {
+                            moveTo(size.width / 2, 0f); lineTo(size.width, size.height)
+                            lineTo(size.width / 2, size.height * 0.72f); lineTo(0f, size.height); close()
+                        }
+                        drawPath(p, t.color)
+                    }
+                }
+            }
+            Text(t.level, style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
+                color = t.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ScaleBar(t, Modifier.padding(top = if (large) 10.dp else 7.dp)) { fraction.value * intro.value }
         }
-        Text(t.level, style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
-            color = t.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        ScaleBar(t, Modifier.padding(top = if (large) 10.dp else 7.dp))
-        if (large) {
-            Text(remember(t.detail) { unbreakable(t.detail) }, style = MaterialTheme.typography.bodySmall, color = TextDim,
-                modifier = Modifier.padding(top = 10.dp))
-        }
-    }
-    RainOnGlass(t.label.hashCode(), Modifier.matchParentSize())
+        RainOnGlass(t.label.hashCode(), Modifier.matchParentSize())
     }
 }
 
@@ -1562,10 +1613,10 @@ private fun unbreakable(text: String): String =
 
 /** Where the value sits: a marker on a colour scale, or a bar filled in the level colour. */
 @Composable
-private fun ScaleBar(t: Tile, modifier: Modifier = Modifier) {
+private fun ScaleBar(t: Tile, modifier: Modifier = Modifier, at: () -> Float) {
     Canvas(modifier.fillMaxWidth().height(5.dp)) {
         val r = CornerRadius(size.height / 2, size.height / 2)
-        val x = t.fraction.coerceIn(0f, 1f) * size.width
+        val x = at().coerceIn(0f, 1f) * size.width
         if (t.scale != null) {
             drawRoundRect(Brush.horizontalGradient(t.scale), cornerRadius = r, alpha = 0.55f)
             val cx = x.coerceIn(size.height / 2, size.width - size.height / 2)
@@ -1573,7 +1624,8 @@ private fun ScaleBar(t: Tile, modifier: Modifier = Modifier) {
             drawCircle(Color.White, size.height / 2 + 1.dp.toPx(), Offset(cx, size.height / 2))
         } else {
             drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = r)
-            if (x > 0f) drawRoundRect(t.color, size = Size(x.coerceAtLeast(size.height), size.height), cornerRadius = r)
+            // Below the width of its round ends the bar would jump into view, so it fades in there.
+            if (x > 0f) drawRoundRect(t.color, alpha = (x / size.height).coerceAtMost(1f), size = Size(x.coerceAtLeast(size.height), size.height), cornerRadius = r)
         }
     }
 }

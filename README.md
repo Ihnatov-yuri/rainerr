@@ -66,7 +66,7 @@ A native Android weather app that tells you when the rain starts and how sure th
 - 14 days as range bars, with dates and a fuzzy edge where the models disagree. Tap a day for its temperature curve, wind, UV, sunrise and sunset.
 - Details: feels like (also in the sun), humidity, wind, UV, air quality, precipitation, rain today, dry spell, riding, pressure, visibility, and a sun and moon card with the sun's path, moonrise and moonset and the moon phase.
 - Several locations: swipe between them, make any one the first, remove the ones you no longer need.
-- Appearance: animated sky (rain, snow, stars, sun glow), raindrops on the cards, glass, frosted or solid cards, large or compact detail tiles.
+- Appearance: animated sky (drifting clouds, rain, snow, fog, lightning, sunbeams, stars and shooting stars), raindrops on the cards, glass, frosted or solid cards, large or compact detail tiles.
 
 ### Riding
 

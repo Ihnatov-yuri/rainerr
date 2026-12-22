@@ -20,6 +20,9 @@ import app.rainerr.weather.domain.Live
 import app.rainerr.weather.ui.components.ConsensusCard
 import app.rainerr.weather.ui.components.DailyCard
 import app.rainerr.weather.ui.components.DetailsGrid
+import app.rainerr.weather.ui.components.LocalLook
+import app.rainerr.weather.ui.components.Look
+import androidx.compose.runtime.CompositionLocalProvider
 import app.rainerr.weather.ui.components.SunMoonCard
 import app.rainerr.weather.ui.components.RadarCanvas
 import app.rainerr.weather.ui.components.radarTilesAround
@@ -47,6 +50,10 @@ class ScreenshotTest {
         maxPercentDifference = 1.0,
     )
 
+    /** The clouds are normally worked out in the background; here they have to be there for the first frame. */
+    @org.junit.Before
+    fun prepareClouds() = app.rainerr.weather.ui.components.CloudTexture.prepare()
+
     private val paris = SavedLocation("paris", "Paris", "Île-de-France, France", 48.8534, 2.3488, isDevice = true)
 
     private fun state(settings: AppSettings = AppSettings(animatedBackground = false)) = UiState(
@@ -71,7 +78,7 @@ class ScreenshotTest {
         RainerrTheme {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ComposeColor(0xFF2F4764), ComposeColor(0xFF627893))))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DetailsGrid(f, cur, today, fmt, Live.days(f).getOrNull(1))
+                    CompositionLocalProvider(LocalLook provides Look(animated = false)) { DetailsGrid(f, cur, today, fmt, Live.days(f).getOrNull(1)) }
                     SunMoonCard(f, today, paris.lat, paris.lon, fmt, zone)
                     ConsensusCard(f, fmt, zone, Live.todayEpochDay(f))
                 }
@@ -248,6 +255,46 @@ class ScreenshotTest {
         }
     }
 
+    /** The large detail tiles at night, one of them with its explanation open and no stars between the words. */
+    @Test
+    fun detailTiles() = paparazzi.snapshot { TilesAtNight() }
+
+    @androidx.compose.runtime.Composable
+    private fun TilesAtNight() {
+        val f = Fixtures.forecast()
+        val fmt = Format(AppSettings(), is24h = true)
+        val look = Look(largeTiles = true, animated = false)
+        RainerrTheme {
+            app.rainerr.weather.ui.components.SkyBackground(
+                app.rainerr.weather.domain.Sky.CLEAR, isDay = false, animate = false, floor = { 400f }, startAt = 40f,
+            )
+            CompositionLocalProvider(LocalLook provides look) {
+                Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 150.dp)) {
+                    DetailsGrid(
+                        f, Live.current(f), Live.today(f), fmt, Live.days(f).getOrNull(1), Live.upcomingHours(f).take(8),
+                        openTile = "Rain today",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Every sky by day (top) and by night, with the first card starting halfway down. */
+    @Test
+    fun skies() = paparazzi.snapshot {
+        RainerrTheme {
+            Column(Modifier.fillMaxSize()) {
+                for (day in listOf(true, false)) for (row in app.rainerr.weather.domain.Sky.entries.chunked(5)) {
+                    androidx.compose.foundation.layout.Row(Modifier.weight(1f)) {
+                        for (sky in row) Box(Modifier.weight(1f)) {
+                            app.rainerr.weather.ui.components.SkyBackground(sky, day, animate = false, floor = { 330f }, startAt = 40f)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun ridingTag() = paparazzi.snapshot {
         val f = Fixtures.forecast()
@@ -261,7 +308,7 @@ class ScreenshotTest {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(ComposeColor(0xFF1859BC), ComposeColor(0xFF3F8FD6))))) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     DailyCard(days, fmt, Live.zone(f), Live.todayEpochDay(f), Live.current(f).temp)
-                    DetailsGrid(f, Live.current(f), days[1], fmt, days[2], hours)
+                    CompositionLocalProvider(LocalLook provides Look(animated = false)) { DetailsGrid(f, Live.current(f), days[1], fmt, days[2], hours) }
                 }
             }
         }

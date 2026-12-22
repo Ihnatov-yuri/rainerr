@@ -3,6 +3,12 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.5
+- **Calmer detail tiles:** the tiles show the figure, its level and the scale. The explanation is hidden; tap a tile to open it, tap again to close it.
+- **A better sky:** real cloud shapes that drift in two layers, soft sunbeams, banks of fog, lightning bolts, and at night a Milky Way with a shooting star now and then. Raindrops splash where they land.
+- **No more dots behind the text:** the stars stop where the cards begin.
+- **Livelier tiles:** the scales run up to their value when they come into view, the wind arrow swings into place, and explanations unfold smoothly. The motion follows "Animated sky" and the system's "Remove animations".
+
 ## 1.1.4
 - **Clock widget opens your clock:** tapping the time opens the phone's clock app on its main screen, instead of whichever app handles alarms. Everywhere else, the footer included, a tap opens the weather.
 

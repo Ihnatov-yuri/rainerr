@@ -194,7 +194,7 @@ fun SettingsScreen(
 
             Group("Appearance") {
                 ForecastCardsRow(settings.forecastCards) { edit -> onChange { it.copy(forecastCards = edit(it.forecastCards)) } }
-                Toggle("Animated sky", "Rain, snow, stars and sun glow behind the forecast. Off while the system's \"Remove animations\" is on.", settings.animatedBackground) { v ->
+                Toggle("Animated sky", "Clouds, rain, snow, stars and sunbeams behind the forecast. Off while the system's \"Remove animations\" is on.", settings.animatedBackground) { v ->
                     onChange { it.copy(animatedBackground = v) }
                 }
                 Toggle("Raindrops on cards", "Rain lands on the cards and leaves fine beads of water that dry off again.", settings.raindropsOnCards) { v ->
@@ -210,9 +210,9 @@ fun SettingsScreen(
                     }
                 }) { v -> onChange { it.copy(cardStyle = v) } }
                 Choice("Detail tiles", settings.tileSize, TileSize.entries, {
-                    if (it == TileSize.LARGE) "Large with explanation" else "Compact"
+                    if (it == TileSize.LARGE) "Large" else "Compact"
                 }, {
-                    if (it == TileSize.LARGE) "Two per row, each says in a sentence what the value means"
+                    if (it == TileSize.LARGE) "Two per row with big figures, tap one for the explanation"
                     else "Three per row, tap one for the explanation"
                 }) { v -> onChange { it.copy(tileSize = v) } }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
