@@ -215,6 +215,13 @@ fun SettingsScreen(
                     if (it == TileSize.LARGE) "Two per row with big figures, tap one for the explanation"
                     else "Three per row, tap one for the explanation"
                 }) { v -> onChange { it.copy(tileSize = v) } }
+                val hidden = app.rainerr.weather.domain.DetailTile.of(settings.hiddenTiles)
+                Link(
+                    "Hidden detail tiles",
+                    if (hidden.isEmpty()) "None. Hold a tile on the forecast to hide it."
+                    else hidden.joinToString(", ") { it.label } + ". Tap to show them again.",
+                    onClick = { onChange { it.copy(hiddenTiles = emptySet()) } }, enabled = hidden.isNotEmpty(),
+                )
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
                     Toggle("Wallpaper colours", "Lists, settings and dialogs use the Material You colours of your wallpaper.", settings.dynamicColor) { v ->
                         onChange { it.copy(dynamicColor = v) }

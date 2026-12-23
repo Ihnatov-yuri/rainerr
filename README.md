@@ -52,7 +52,7 @@ A native Android weather app that tells you when the rain starts and how sure th
 ### Forecast
 
 - **Best model for the place.** Open-Meteo `best_match` uses the highest-resolution regional model for the location (DWD ICON-D2, Météo-France AROME, UK Met Office UKV and others), then ECMWF IFS for later days. You can also pick ECMWF IFS 9 km, ECMWF AIFS, DWD ICON, Météo-France, UK Met Office or NOAA GFS.
-- **Model agreement.** Today's and tomorrow's highs and lows from 7 independent models (ECMWF IFS, ECMWF AIFS, ICON, Météo-France, UK Met Office, GFS, MET Norway), with a confidence rating.
+- **Model agreement.** Today's and tomorrow's highs, lows and precipitation from 7 independent models (ECMWF IFS, ECMWF AIFS, ICON, Météo-France, UK Met Office, GFS, MET Norway), with how well they agree on tomorrow's temperature and precipitation.
 - **Fallback.** MET Norway Locationforecast serves the full forecast when Open-Meteo is unreachable.
 - **Nowcast.** Precipitation in 15-minute steps for the next 3 hours ("Rain starting in about 20 min"), with the expected total in mm or inches.
 - **Chance and amount together.** Every chance of precipitation (hourly, daily, details) comes with the expected amount.
@@ -66,7 +66,7 @@ A native Android weather app that tells you when the rain starts and how sure th
 - 14 days as range bars, with dates and a fuzzy edge where the models disagree. Tap a day for its temperature curve, wind, UV, sunrise and sunset.
 - Details: feels like (also in the sun), humidity, wind, UV, air quality, precipitation, rain today, dry spell, riding, pressure, visibility, and a sun and moon card with the sun's path, moonrise and moonset and the moon phase.
 - Several locations: swipe between them, make any one the first, remove the ones you no longer need.
-- Appearance: animated sky (drifting clouds, rain, snow, fog, lightning, sunbeams, stars and shooting stars), raindrops on the cards, glass, frosted or solid cards, large or compact detail tiles.
+- Appearance: animated sky (drifting clouds, rain, snow, fog, lightning, sunbeams, stars and shooting stars), raindrops on the cards, glass, frosted or solid cards, large or compact detail tiles. Hold a tile to hide it.
 
 ### Riding
 

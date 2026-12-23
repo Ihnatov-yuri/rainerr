@@ -52,4 +52,18 @@ class AppTextTest {
         // A village that is only a sub-locality still beats the province.
         assertEquals("La Herradura", DeviceLocation.name(listOf(p(null, "La Herradura")))!!.first)
     }
+
+    @Test
+    fun modelAgreementNamesTheModelsThatExpectRain() {
+        val fmt = app.rainerr.weather.domain.Format(app.rainerr.weather.data.AppSettings(), is24h = true, locale = java.util.Locale.US)
+        fun text(vararg mm: Double) = app.rainerr.weather.ui.components.agreementText(app.rainerr.weather.domain.Agreement.precipitation(mm.toList())!!, fmt)
+        assertEquals("All expect it dry", text(0.0, 0.0, 0.05))
+        assertEquals("2 of 3 expect it, up to 2.4 mm", text(0.0, 1.0, 2.4))
+        assertEquals("1.0 mm to 2.4 mm", text(1.0, 1.5, 2.4))
+        assertEquals("All expect 1.5 mm", text(1.5, 1.5))
+        fun range(vararg mm: Double) = app.rainerr.weather.ui.components.agreementRange(app.rainerr.weather.domain.Agreement.precipitation(mm.toList())!!, fmt)
+        assertEquals("Dry", range(0.0, 0.05))
+        assertEquals("0 to 3.8 mm", range(0.0, 1.0, 3.8))
+        assertEquals("1.5 mm", range(1.5, 1.5))
+    }
 }

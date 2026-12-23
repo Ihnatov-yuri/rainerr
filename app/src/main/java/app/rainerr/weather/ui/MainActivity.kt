@@ -182,6 +182,9 @@ class MainActivity : ComponentActivity() {
                             update = update,
                             onUpdate = { vm.downloadUpdate() },
                             onPlanRide = { loc -> rideVm.open(loc); screen = Screen.RIDE },
+                            onHideTile = { tile, hide ->
+                                vm.updateSettings { it.copy(hiddenTiles = if (hide) it.hiddenTiles + tile else it.hiddenTiles - tile) }
+                            },
                             onToggleFeelsLike = { vm.updateSettings { it.copy(feelsLikeCurve = !it.feelsLikeCurve) } },
                             whatsNew = whatsNew,
                             onDismissWhatsNew = vm::dismissWhatsNew,

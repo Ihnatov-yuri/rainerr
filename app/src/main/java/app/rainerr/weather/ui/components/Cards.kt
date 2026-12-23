@@ -25,7 +25,21 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
+import app.rainerr.weather.domain.DetailTile
+import app.rainerr.weather.domain.DetailTiles
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -91,6 +105,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.drawText
@@ -108,6 +123,7 @@ import app.rainerr.weather.data.Day
 import app.rainerr.weather.data.Forecast
 import app.rainerr.weather.data.Hour
 import app.rainerr.weather.data.RidingLimits
+import app.rainerr.weather.domain.Agreement
 import app.rainerr.weather.domain.Condition
 import app.rainerr.weather.domain.Feels
 import app.rainerr.weather.domain.Format
@@ -1315,6 +1331,7 @@ private val Extreme = Color(0xFFB48CFF)
  * [fraction] in the level colour. [detail] is the explanation, hidden until the tile is tapped.
  */
 private class Tile(
+    val id: DetailTile,
     val label: String,
     val value: String,
     val level: String,
@@ -1334,10 +1351,14 @@ fun DetailsGrid(
     dry: Live.DryOutlook = Live.DryOutlook.AllDry,
     /** The rider's own limits for the motorcycling tile. */
     ridingLimits: RidingLimits = RidingLimits(),
-    /** The label of a tile whose explanation is open from the start. */
-    openTile: String? = null,
+    /** Names of the tiles the user has hidden. */
+    hidden: Set<String> = emptySet(),
+    /** Hides a tile or brings it back, by its name; without it, holding a tile does nothing. */
+    onHide: ((String, Boolean) -> Unit)? = null,
+    /** A tile with its panel open from the start: the explanation, or what holding it opens. */
+    openTile: DetailTile? = null, openHeld: Boolean = false,
 ) {
-    val tiles = remember(f, current, today, fmt, tomorrow, ridingHours, zone, dry, ridingLimits) { buildList {
+    val all = remember(f, current, today, fmt, tomorrow, ridingHours, zone, dry, ridingLimits) { buildList {
         Feels.now(current).let { fl ->
             // Compared as shown: "8°" next to "11°" must not be called "as measured".
             val diff = (fmt.tempValue(fl) - fmt.tempValue(current.temp)).toDouble()
@@ -1352,7 +1373,7 @@ fun DetailsGrid(
                 diff >= 3 -> "Warmer" to "Heat index: the humidity makes it feel warmer than the measured ${fmt.temp(current.temp)}."
                 else -> "As measured" to "Similar to the measured temperature of ${fmt.temp(current.temp)}."
             }
-            add(Tile("Feels like", fmt.temp(fl), level, tempColor(sun ?: fl), ((fl + 10) / 45).toFloat(), why,
+            add(Tile(DetailTile.FEELS_LIKE, "Feels like", fmt.temp(fl), level, tempColor(sun ?: fl), ((fl + 10) / 45).toFloat(), why,
                 scale = listOf(-10.0, 0.0, 8.0, 15.0, 22.0, 29.0, 35.0).map { tempColor(it) }))
         }
         current.humidity?.let { h ->
@@ -1362,7 +1383,7 @@ fun DetailsGrid(
                 h <= 80 -> "Humid" to RainBlue
                 else -> "Very humid" to Color(0xFF8E9BFF)
             }
-            add(Tile("Humidity", "$h %", level, color, h / 100f,
+            add(Tile(DetailTile.HUMIDITY, "Humidity", "$h %", level, color, h / 100f,
                 current.dewPoint?.let { "The dew point is ${fmt.temp(it)} right now. Above 16 °C dew point the air feels muggy." }
                     ?: "Relative humidity of the air."))
         }
@@ -1379,7 +1400,7 @@ fun DetailsGrid(
                 current.windGusts?.let { "gusts up to ${fmt.wind(it)}" },
                 today?.windMax?.let { "today's maximum ${fmt.wind(it)}" },
             ).joinToString(", ") + "."
-            add(Tile("Wind", fmt.wind(w), level + (current.windDir?.let { " · ${Format.compass(it)}" } ?: ""), color,
+            add(Tile(DetailTile.WIND, "Wind", fmt.wind(w), level + (current.windDir?.let { " · ${Format.compass(it)}" } ?: ""), color,
                 (w / 75).toFloat(), detail, windDir = current.windDir))
         }
         val useMax = current.uv == null || (!current.isDay && today?.uvMax != null)
@@ -1391,7 +1412,7 @@ fun DetailsGrid(
                 uv < 11 -> Bad
                 else -> Extreme
             }
-            add(Tile(if (useMax) "UV max" else "UV index", "${uv.roundToInt()}", Format.uvLevel(uv), color, (uv / 11).toFloat(),
+            add(Tile(DetailTile.UV, if (useMax) "UV max" else "UV index", "${uv.roundToInt()}", Format.uvLevel(uv), color, (uv / 11).toFloat(),
                 Format.uvAdvice(uv) + "." + (today?.uvMax?.takeIf { !useMax }?.let { " Today's maximum is ${it.roundToInt()}." } ?: ""),
                 scale = listOf(Good, Okay, Warn, Bad, Extreme)))
         }
@@ -1401,7 +1422,7 @@ fun DetailsGrid(
                 air.pm25?.let { "PM2.5 ${it.roundToInt()}" }, air.pm10?.let { "PM10 ${it.roundToInt()}" },
                 air.no2?.let { "NO₂ ${it.roundToInt()}" }, air.ozone?.let { "ozone ${it.roundToInt()}" },
             )
-            add(Tile("Air quality", "$aqi", Format.europeanAqiLevel(aqi), aqiColor(aqi), aqi / 100f,
+            add(Tile(DetailTile.AIR_QUALITY, "Air quality", "$aqi", Format.europeanAqiLevel(aqi), aqiColor(aqi), aqi / 100f,
                 "European air quality index, lower is better." + if (parts.isEmpty()) "" else " " + parts.joinToString(", ") + " µg/m³.",
                 scale = listOf(20, 40, 60, 80, 100).map { aqiColor(it) }))
         }
@@ -1417,18 +1438,18 @@ fun DetailsGrid(
                 "${fmt.precip(sum)} in total",
                 tomorrow?.precipSum?.let { "tomorrow ${fmt.precip(it)}" },
             ).joinToString(", ") + "."
-            add(Tile("Rain today", fmt.precip(sum), level, RainBlue, (sum / 20).toFloat(), detail))
+            add(Tile(DetailTile.RAIN, "Rain today", fmt.precip(sum), level, RainBlue, (sum / 20).toFloat(), detail))
         }
         when (dry) {
             Live.DryOutlook.AllDry -> Unit
-            Live.DryOutlook.NoBreak -> add(Tile("Dry spell", "None", "in the next 24 h", RainBlue, 0f,
+            Live.DryOutlook.NoBreak -> add(Tile(DetailTile.DRY_SPELL, "Dry spell", "None", "in the next 24 h", RainBlue, 0f,
                 "No break of ${Live.MIN_DRY_HOURS} hours or more without rain in the next 24 hours."))
             is Live.DryOutlook.Window -> {
                 val w = dry.w
                 val hoursLong = (w.end - w.start) / 3600
                 val until = if (w.open) "for at least $hoursLong h" else "until ${fmt.clock(w.end, zone)}"
                 add(Tile(
-                    "Dry spell", if (w.dryNow) "Now" else fmt.clock(w.start, zone), until, Good,
+                    DetailTile.DRY_SPELL, "Dry spell", if (w.dryNow) "Now" else fmt.clock(w.start, zone), until, Good,
                     (hoursLong / 12f).coerceIn(0.15f, 1f),
                     (if (w.dryNow) "Dry now, $until." else "The next dry spell starts at ${fmt.clock(w.start, zone)} and lasts ${until.removePrefix("for ")}.") +
                         " Time for a walk, a ride or the washing.",
@@ -1447,7 +1468,7 @@ fun DetailsGrid(
             }
             val detail = ridingTodayText(verdict, window, fmt, zone) +
                 " Good means ${Riding.goodMeans(ridingLimits, fmt)}."
-            add(Tile("Riding", level.label, short, ridingColor(level), when (level) {
+            add(Tile(DetailTile.RIDING, "Riding", level.label, short, ridingColor(level), when (level) {
                 Riding.Level.GOOD -> 1f
                 Riding.Level.FAIR -> 0.55f
                 Riding.Level.POOR -> 0.15f
@@ -1459,7 +1480,7 @@ fun DetailsGrid(
                 it > 1022 -> "High" to Okay
                 else -> "Normal" to Good
             }
-            add(Tile("Pressure", fmt.pressure(it), level, color, ((it - 970) / 80).toFloat(),
+            add(Tile(DetailTile.PRESSURE, "Pressure", fmt.pressure(it), level, color, ((it - 970) / 80).toFloat(),
                 "Sea-level pressure. Low pressure often brings unsettled weather, high pressure settled weather.",
                 scale = listOf(RainBlue, Good, Okay)))
         }
@@ -1470,62 +1491,177 @@ fun DetailsGrid(
                 it < 10_000 -> "Fair" to Okay
                 else -> "Clear" to Good
             }
-            add(Tile("Visibility", fmt.distance(it), level, color, (it / 20_000).toFloat(), Format.visibilityLevel(it) + "."))
+            add(Tile(DetailTile.VISIBILITY, "Visibility", fmt.distance(it), level, color, (it / 20_000).toFloat(), Format.visibilityLevel(it) + "."))
         }
     } }
-    var open by rememberSaveable { mutableStateOf(openTile) }
+    val tiles = remember(all, hidden) { all.filter { it.id.name !in hidden } }
+    // One panel at a time, under the row it belongs to. After a tile is hidden, the row is all that is left of it.
+    var kind by rememberSaveable { mutableStateOf(if (openHeld) PanelKind.MANAGE else PanelKind.EXPLAIN) }
+    var panelTile by rememberSaveable { mutableStateOf(openTile?.name) }
+    var panelRow by rememberSaveable { mutableIntStateOf(0) }
     val look = LocalLook.current
+    if (tiles.isEmpty()) {
+        if (hidden.isNotEmpty() && onHide != null) {
+            // All of them hidden: the way back stays in their place.
+            TilePanel(Panel(PanelKind.EMPTY, null, null), 0.dp, hidden) { name, hide -> panelTile = null; onHide(name, hide) }
+        }
+        return
+    }
     BoxWithConstraints {
         // Large: two wide tiles per row with big figures. Compact: three per row on phones.
-        val large = look.largeTiles
-        val gap = if (large) 12.dp else 8.dp
-        val columns = if (large) (maxWidth / 168.dp).toInt().coerceIn(2, 4) else (maxWidth / 112.dp).toInt().coerceIn(2, 5)
-        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-            tiles.chunked(columns).forEach { row ->
-                Column {
-                    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        row.forEachIndexed { i, t ->
-                            TileView(t, column = i, selected = open == t.label, large = large) { open = if (open == t.label) null else t.label }
+        val gap = if (look.largeTiles) 12.dp else 8.dp
+        val columns = if (look.largeTiles) (maxWidth / 168.dp).toInt().coerceIn(2, 4) else (maxWidth / 112.dp).toInt().coerceIn(2, 5)
+        // Larger text needs wider tiles.
+        val threeFit = (maxWidth - gap * 2) / 3 >= 96.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val rows = remember(tiles.size, columns, threeFit) { DetailTiles.rows(tiles.size, columns, threeFit) }
+        val starts = remember(rows) { rows.runningFold(0) { sum, n -> sum + n } }
+        fun rowOf(i: Int) = starts.indexOfLast { it <= i }.coerceAtMost(rows.lastIndex)
+
+        val width = constraints.maxWidth.toFloat()
+        val gapPx = with(LocalDensity.current) { gap.toPx() }
+        // When a tile goes or comes back, the others slide to their new places.
+        val move: AnimationSpec<Float> = if (look.animated) spring(dampingRatio = 0.85f, stiffness = 320f) else snap()
+        val slots = tiles.mapIndexed { i, t ->
+            key(t.id) {
+                val row = rowOf(i)
+                val w = (width - gapPx * (rows[row] - 1)) / rows[row]
+                Slot(
+                    x = animateFloatAsState((i - starts[row]) * (w + gapPx), move, label = "x"),
+                    width = animateFloatAsState(w, move, label = "width"),
+                    row = animateFloatAsState(row.toFloat(), move, label = "row"),
+                    target = row,
+                )
+            }
+        }
+        // Tiles that come back later fade in; the first ones are simply there.
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { settled = true }
+        val rowCount = animateFloatAsState(rows.size.toFloat(), move, label = "rows")
+
+        val shownTile = tiles.firstOrNull { it.id.name == panelTile }
+        val panel = when {
+            panelTile == null -> null
+            kind == PanelKind.HIDDEN -> DetailTile.entries.firstOrNull { it.name == panelTile && it.name in hidden }?.let { Panel(kind, it, null) }
+            else -> shownTile?.let { Panel(kind, it.id, it) }
+        }
+        val panelAt = if (kind == PanelKind.HIDDEN) panelRow.coerceIn(0, rows.lastIndex) else tiles.indexOf(shownTile).let { if (it < 0) -1 else rowOf(it) }
+
+        Layout(
+            contents = listOf(
+                {
+                    tiles.forEachIndexed { i, t ->
+                        key(t.id) {
+                            val row = rowOf(i)
+                            TileView(
+                                t, column = i - starts[row], selected = panel?.tile === t, large = look.largeTiles && rows[row] <= columns, late = settled,
+                                onHold = if (onHide == null) null else { { kind = PanelKind.MANAGE; panelTile = t.id.name } },
+                            ) {
+                                panelTile = if (panel?.tile === t) null else t.id.name
+                                kind = PanelKind.EXPLAIN
+                            }
                         }
-                        // A large tile left alone on the last row takes the full width; compact ones keep their size.
-                        if (!large) repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
-                    Explanation(row.firstOrNull { it.label == open }, gap)
+                },
+                {
+                    rows.indices.forEach { r ->
+                        key(r) {
+                            TilePanel(panel.takeIf { panelAt == r }, gap, hidden) { name, hide ->
+                                onHide?.invoke(name, hide)
+                                if (hide) { panelRow = r; panelTile = name; kind = PanelKind.HIDDEN } else panelTile = null
+                            }
+                        }
+                    }
+                },
+            ),
+        ) { (tileNodes, panelNodes), box ->
+            val placedTiles = tileNodes.mapIndexed { i, m -> m.measure(Constraints.fixedWidth(slots[i].width.value.roundToInt().coerceAtLeast(0))) }
+            val placedPanels = panelNodes.map { it.measure(Constraints.fixedWidth(box.maxWidth)) }
+            val heights = IntArray(rows.size)
+            placedTiles.forEachIndexed { i, p -> heights[slots[i].target] = maxOf(heights[slots[i].target], p.height) }
+            val g = gap.roundToPx()
+            // The top of each row, and of the place after the last one.
+            val tops = IntArray(rows.size + 1)
+            for (r in rows.indices) tops[r + 1] = tops[r] + heights[r] + placedPanels[r].height + g
+            // Between two rows while moving; a tile from a row that has gone starts below the last one.
+            fun top(row: Float): Float {
+                if (row >= rows.size) return tops[rows.size] + (row - rows.size) * (heights.last() + g)
+                val r = row.coerceAtLeast(0f)
+                val a = r.toInt()
+                return tops[a] + (tops[a + 1] - tops[a]) * (r - a)
+            }
+            layout(box.maxWidth, (top(rowCount.value) - g).roundToInt().coerceAtLeast(0)) {
+                for (r in rows.indices) placedPanels[r].place(0, tops[r] + heights[r])
+                placedTiles.forEachIndexed { i, p -> p.place(slots[i].x.value.roundToInt(), top(slots[i].row.value).roundToInt()) }
+            }
+        }
+    }
+}
+
+/** Where a tile is, on its way to row [target]: read while laying out, so moving does not recompose anything. */
+private class Slot(val x: State<Float>, val width: State<Float>, val row: State<Float>, val target: Int)
+
+/** What the panel under a row is for: the explanation, the options of a held tile, "hidden, undo", or no tiles left. */
+private enum class PanelKind { EXPLAIN, MANAGE, HIDDEN, EMPTY }
+
+private class Panel(val kind: PanelKind, val id: DetailTile?, val tile: Tile?)
+
+/**
+ * The panel right under a row of tiles: what the tapped tile means, or hiding the held one. It unfolds,
+ * folds away with its content still on it, and fades over to the next panel in the same row.
+ */
+@Composable
+private fun TilePanel(
+    panel: Panel?, gap: androidx.compose.ui.unit.Dp, hidden: Set<String>, onHide: (String, Boolean) -> Unit,
+) {
+    val look = LocalLook.current
+    AnimatedContent(
+        panel, contentKey = { p -> p?.let { it.kind to it.id } }, label = "tilePanel",
+        transitionSpec = {
+            (fadeIn(tween(180, delayMillis = 60)) togetherWith fadeOut(tween(120)))
+                .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.85f, stiffness = 420f) })
+        },
+    ) { p ->
+        if (p == null) { Spacer(Modifier.fillMaxWidth()); return@AnimatedContent }
+        val shape = RoundedCornerShape(16.dp)
+        val color = p.tile?.color ?: Color.White
+        Column(
+            Modifier.padding(top = gap).fillMaxWidth().clip(shape).background(look.veil)
+                .border(1.dp, color.copy(alpha = 0.45f), shape)
+                .padding(horizontal = 12.dp, vertical = if (p.kind == PanelKind.EXPLAIN) 12.dp else 0.dp),
+        ) {
+            when (p.kind) {
+                PanelKind.EXPLAIN -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.padding(end = 10.dp).size(8.dp).clip(CircleShape).background(color))
+                    val detail = p.tile?.detail.orEmpty()
+                    Text(remember(detail) { unbreakable(detail) }, style = MaterialTheme.typography.bodySmall, color = TextDim)
+                }
+                PanelKind.MANAGE, PanelKind.EMPTY -> androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    p.tile?.let { t -> PanelButton("Hide ${t.label}", color) { onHide(t.id.name, true) } }
+                    for (t in DetailTile.of(hidden)) PanelButton("+ ${t.label}", Color.White, "Show ${t.label}") { onHide(t.name, false) }
+                }
+                PanelKind.HIDDEN -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${p.id?.label} hidden", style = MaterialTheme.typography.bodyMedium, color = TextDim, modifier = Modifier.weight(1f))
+                    PanelButton("Undo", Color.White) { p.id?.let { onHide(it.name, false) } }
                 }
             }
         }
     }
 }
 
-/**
- * What the tapped tile of a row means, right under that row. It unfolds, folds away with its text still
- * on it, and fades over to the next text when another tile of the same row is tapped.
- */
+/** A small button in the panel of a held tile: "Hide Wind", or "+ UV index" for one that is hidden. */
 @Composable
-private fun Explanation(tile: Tile?, gap: androidx.compose.ui.unit.Dp) {
-    val look = LocalLook.current
-    AnimatedContent(
-        tile, contentKey = { it?.label }, label = "explanation",
-        transitionSpec = {
-            (fadeIn(tween(180, delayMillis = 60)) togetherWith fadeOut(tween(120)))
-                .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.85f, stiffness = 420f) })
-        },
-    ) { t ->
-        if (t == null) { Spacer(Modifier.fillMaxWidth()); return@AnimatedContent }
-        val shape = RoundedCornerShape(16.dp)
-        Row(
-            Modifier.padding(top = gap).fillMaxWidth().clip(shape).background(look.veil)
-                .border(1.dp, t.color.copy(alpha = 0.45f), shape).padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.padding(end = 10.dp).size(8.dp).clip(CircleShape).background(t.color))
-            Text(remember(t.detail) { unbreakable(t.detail) }, style = MaterialTheme.typography.bodySmall, color = TextDim)
-        }
+private fun PanelButton(text: String, color: Color, spoken: String = text, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick, Modifier.heightIn(min = 32.dp), contentPadding = PaddingValues(horizontal = 12.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.4f)),
+    ) {
+        Text(text, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1,
+            modifier = Modifier.semantics { contentDescription = spoken })
     }
 }
 
 @Composable
-private fun RowScope.TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, onClick: () -> Unit) {
+private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, late: Boolean, onHold: (() -> Unit)?, onClick: () -> Unit) {
     val look = LocalLook.current
     val shape = RoundedCornerShape(if (large) 22.dp else 18.dp)
     val number = t.value.substringBefore(' ')
@@ -1541,6 +1677,8 @@ private fun RowScope.TileView(t: Tile, column: Int, selected: Boolean, large: Bo
             intro.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 70f))
         }
     }
+    val appear = remember { Animatable(if (late && look.animated) 0f else 1f) }
+    LaunchedEffect(Unit) { appear.animateTo(1f, tween(220, delayMillis = 140)) }
     val fraction = animateFloatAsState(t.fraction.coerceIn(0f, 1f), spring(stiffness = 90f), label = "scale")
     val touch = remember { MutableInteractionSource() }
     val pressed by touch.collectIsPressedAsState()
@@ -1549,16 +1687,16 @@ private fun RowScope.TileView(t: Tile, column: Int, selected: Boolean, large: Bo
     val edge by animateColorAsState(if (selected) t.color.copy(alpha = 0.6f) else Color.Transparent, label = "edge")
     Box(
         Modifier
-            .weight(1f)
             .onVisibilityChanged(minFractionVisible = 0.4f) { if (it) seen = true }
-            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+            .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = appear.value }
             .clip(shape)
             .background(look.veil)
             .border(1.dp, LitEdge, shape)
             .border(1.dp, edge, shape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = touch, indication = LocalIndication.current,
-                onClickLabel = if (selected) "Hide explanation" else "Explain", onClick = onClick,
+                onClickLabel = if (selected) "Close" else "Explain", onClick = onClick,
+                onLongClickLabel = if (onHold != null) "Hide or show tiles" else null, onLongClick = onHold,
             )
     ) {
         Column(
@@ -1649,7 +1787,11 @@ fun hasConsensus(f: Forecast, zone: ZoneId, todayEpochDay: Long): Boolean {
 }
 
 @Composable
-fun ConsensusCard(f: Forecast, fmt: Format, zone: ZoneId, todayEpochDay: Long) {
+fun ConsensusCard(
+    f: Forecast, fmt: Format, zone: ZoneId, todayEpochDay: Long,
+    /** Whether the table with each model's figures is open from the start. */
+    startOpen: Boolean = false,
+) {
     val c = f.consensus ?: return
     val idx0 = c.dates.indexOfFirst { Instant.ofEpochSecond(it).atZone(zone).toLocalDate().toEpochDay() == todayEpochDay }
     if (idx0 < 0 || idx0 + 1 >= c.dates.size) return
@@ -1658,40 +1800,118 @@ fun ConsensusCard(f: Forecast, fmt: Format, zone: ZoneId, todayEpochDay: Long) {
     if (runs.size < 2) return
     val tomorrowHighs = runs.mapNotNull { it.highs.getOrNull(idx1) }
     // Judged on the rounded figure that is shown next to it.
-    val spread = (fmt.tempValue(tomorrowHighs.max()) - fmt.tempValue(tomorrowHighs.min())).toDouble()
-    val (confidence, color) = when {
-        spread <= 2.0 -> "High confidence" to Color(0xFF7BE0A1)
-        spread <= 4.0 -> "Medium confidence" to Color(0xFFFFD36B)
-        else -> "Low confidence" to Color(0xFFFF9F68)
-    }
-    GlassCard("Model agreement") {
+    val spread = fmt.tempValue(tomorrowHighs.max()) - fmt.tempValue(tomorrowHighs.min())
+    val rain = Agreement.precipitation(runs.mapNotNull { it.precip.getOrNull(idx1) })
+    var open by rememberSaveable { mutableStateOf(startOpen) }
+    val turn = animateFloatAsState(if (open) 180f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "chevron")
+    GlassCard(
+        "Model agreement", trailing = "Tomorrow, ${runs.size} models",
+        modifier = Modifier.clip(CardShape).clickable(onClickLabel = if (open) "Hide the models" else "Show each model") { open = !open },
+        action = {
+            Icon(Icons.Filled.KeyboardArrowDown, null, tint = TextFaint,
+                modifier = Modifier.padding(start = 6.dp).size(18.dp).graphicsLayer { rotationZ = turn.value })
+        },
+    ) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).clip(CircleShape).background(color))
-                Text(confidence, style = MaterialTheme.typography.titleMedium, color = Color.White,
-                    modifier = Modifier.padding(start = 8.dp).weight(1f))
-                Text("Spread ${fmt.tempValue(tomorrowHighs.max()) - fmt.tempValue(tomorrowHighs.min())}°",
-                    style = MaterialTheme.typography.labelMedium, color = TextFaint)
-            }
-            Text(
-                "Tomorrow's high from ${runs.size} independent models. A small spread means a more reliable forecast.",
-                style = MaterialTheme.typography.bodySmall, color = TextDim, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            // At least 8 degrees and 5 mm wide, so models that nearly agree also look close together.
+            val mid = (tomorrowHighs.max() + tomorrowHighs.min()) / 2
+            val half = maxOf(4.0, (tomorrowHighs.max() - tomorrowHighs.min()) / 2)
+            AgreementRow(
+                "Temperature", Agreement.temperature(spread.toDouble()), tomorrowHighs.map { ((it - mid + half) / (2 * half)).toFloat() },
+                if (spread == 0) fmt.temp(mid) else "${fmt.temp(tomorrowHighs.min())} to ${fmt.temp(tomorrowHighs.max())}",
+                spoken = "highs within $spread°",
             )
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-                Text("Model", style = MaterialTheme.typography.labelSmall, color = TextFaint, modifier = Modifier.weight(1f))
-                Text("Today", style = MaterialTheme.typography.labelSmall, color = TextFaint, modifier = Modifier.width(84.dp), textAlign = TextAlign.End)
-                Text("Tomorrow", style = MaterialTheme.typography.labelSmall, color = TextFaint, modifier = Modifier.width(84.dp), textAlign = TextAlign.End)
+            if (rain != null) {
+                val width = maxOf(5.0, rain.max)
+                AgreementRow(
+                    "Precipitation", rain.level, runs.mapNotNull { it.precip.getOrNull(idx1) }.map { (it / width).toFloat() },
+                    agreementRange(rain, fmt), spoken = agreementText(rain, fmt),
+                )
             }
-            runs.forEach { run ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-                    Text(run.label, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
-                    Text(hiLo(run.highs.getOrNull(idx0), run.lows.getOrNull(idx0), fmt), style = MaterialTheme.typography.bodyMedium,
-                        color = TextDim, modifier = Modifier.width(84.dp), textAlign = TextAlign.End)
-                    Text(hiLo(run.highs.getOrNull(idx1), run.lows.getOrNull(idx1), fmt), style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White, modifier = Modifier.width(84.dp), textAlign = TextAlign.End)
-                }
+            AnimatedVisibility(open, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                ModelTable(runs, idx0, idx1, fmt)
             }
         }
+    }
+}
+
+/** Each model's high, low and precipitation, a line per model. Very large text leaves room for tomorrow only. */
+@Composable
+private fun ModelTable(runs: List<app.rainerr.weather.data.ModelRun>, today: Int, tomorrow: Int, fmt: Format) {
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val days = if (scale <= 1.3f) listOf("Today" to today, "Tomorrow" to tomorrow) else listOf("Tomorrow" to tomorrow)
+    val temps = 72.dp * scale
+    val amounts = 34.dp * scale
+    val unit = fmt.precip(1.0).substringAfter(' ')
+    Column(Modifier.padding(top = 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+            Spacer(Modifier.weight(1f))
+            for ((name, _) in days) {
+                Text(name, style = MaterialTheme.typography.labelSmall, color = TextFaint, modifier = Modifier.width(temps), textAlign = TextAlign.End, maxLines = 1)
+                Text(unit, style = MaterialTheme.typography.labelSmall, color = TextFaint, modifier = Modifier.width(amounts), textAlign = TextAlign.End, maxLines = 1)
+            }
+        }
+        for (run in runs) Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(run.label, style = MaterialTheme.typography.bodySmall, color = TextDim, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            for ((_, i) in days) {
+                val mm = run.precip.getOrNull(i)
+                val wet = (mm ?: 0.0) >= Agreement.WET_MM
+                Text(hiLo(run.highs.getOrNull(i), run.lows.getOrNull(i), fmt), style = MaterialTheme.typography.bodySmall,
+                    color = if (i == tomorrow) Color.White else TextDim, modifier = Modifier.width(temps), textAlign = TextAlign.End, maxLines = 1)
+                Text(
+                    when { mm == null -> ""; wet -> fmt.precip(mm).substringBefore(' '); else -> "Dry" },
+                    style = MaterialTheme.typography.bodySmall, color = if (wet) RainBlue else TextFaint,
+                    modifier = Modifier.width(amounts), textAlign = TextAlign.End, maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** The amounts the models give for tomorrow: "Dry", "1.5 mm" or "0 to 3.8 mm". */
+internal fun agreementRange(p: Agreement.Precipitation, fmt: Format): String {
+    if (p.wet == 0) return "Dry"
+    val least = fmt.precip(p.min)
+    val most = fmt.precip(p.max)
+    return if (least == most) most else "${least.substringBefore(' ')} to $most"
+}
+
+/** What the models say about tomorrow's precipitation together: "5 of 7 expect it, up to 2.4 mm". */
+internal fun agreementText(p: Agreement.Precipitation, fmt: Format): String {
+    val most = fmt.precip(p.max)
+    return when (p.wet) {
+        0 -> "All expect it dry"
+        p.models -> if (fmt.precip(p.min) == most) "All expect $most" else "${fmt.precip(p.min)} to $most"
+        else -> "${p.wet} of ${p.models} expect it, up to $most"
+    }
+}
+
+/**
+ * One thing the models are compared on: a dot per model on a line, at [dots] from 0 to 1, and the range.
+ * Close together means they agree; the colour says how well.
+ */
+@Composable
+private fun AgreementRow(what: String, level: Agreement.Level, dots: List<Float>, range: String, spoken: String) {
+    val color = when (level) {
+        Agreement.Level.HIGH -> Good
+        Agreement.Level.MEDIUM -> Okay
+        Agreement.Level.LOW -> Warn
+    }
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .clearAndSetSemantics { contentDescription = "$what: ${level.label.lowercase()} agreement, $spoken" },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(what, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.width(92.dp * scale), maxLines = 1)
+        Canvas(Modifier.weight(1f).height(12.dp).padding(horizontal = 6.dp)) {
+            val y = size.height / 2
+            val r = 4.dp.toPx()
+            drawLine(Color.White.copy(alpha = 0.14f), Offset(0f, y), Offset(size.width, y), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round)
+            // See-through, so models that say the same add up to a brighter dot.
+            for (d in dots) drawCircle(color, r, Offset(r + d.coerceIn(0f, 1f) * (size.width - 2 * r), y), alpha = 0.6f)
+        }
+        Text(range, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.width(92.dp * scale), textAlign = TextAlign.End, maxLines = 1)
     }
 }
 

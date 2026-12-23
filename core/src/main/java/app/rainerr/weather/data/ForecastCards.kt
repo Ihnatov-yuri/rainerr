@@ -24,7 +24,7 @@ enum class ForecastCard(val label: String, val description: String) {
     @SerialName("details") DETAILS("Details", "Feels like, wind, humidity, air quality and more"),
     @SerialName("sun") SUN("Sun and moon", "Sunrise, sunset, daylight and the moon phase"),
     @SerialName("radar") RADAR("Precipitation map", "Radar of rain and snow around you, moved up while it rains"),
-    @SerialName("models") MODELS("Model agreement", "How far the forecast models agree for today and tomorrow"),
+    @SerialName("models") MODELS("Model agreement", "How far the forecast models agree on temperature and precipitation"),
 }
 
 /** One card on the forecast page and whether it is shown. */

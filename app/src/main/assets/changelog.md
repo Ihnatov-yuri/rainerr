@@ -3,6 +3,11 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.6
+- **Hide a detail tile:** hold a tile and tap Hide. The others slide into its place. Hold any tile to bring a hidden one back.
+- **No more lonely tile:** every row is filled from edge to edge. An odd number of large tiles ends in a row of three smaller ones.
+- **Models compared on rain too:** Model agreement now compares precipitation next to temperature. The card is smaller: a dot per model shows how close they are, and a tap opens the figures of each model.
+
 ## 1.1.5
 - **Calmer detail tiles:** the tiles show the figure, its level and the scale. The explanation is hidden; tap a tile to open it, tap again to close it.
 - **A better sky:** real cloud shapes that drift in two layers, soft sunbeams, banks of fog, lightning bolts, and at night a Milky Way with a shooting star now and then. Raindrops splash where they land.

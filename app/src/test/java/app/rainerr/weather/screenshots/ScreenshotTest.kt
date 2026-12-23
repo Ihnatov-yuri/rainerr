@@ -19,6 +19,7 @@ import app.rainerr.weather.domain.Format
 import app.rainerr.weather.domain.Live
 import app.rainerr.weather.ui.components.ConsensusCard
 import app.rainerr.weather.ui.components.DailyCard
+import app.rainerr.weather.domain.DetailTile
 import app.rainerr.weather.ui.components.DetailsGrid
 import app.rainerr.weather.ui.components.LocalLook
 import app.rainerr.weather.ui.components.Look
@@ -257,10 +258,14 @@ class ScreenshotTest {
 
     /** The large detail tiles at night, one of them with its explanation open and no stars between the words. */
     @Test
-    fun detailTiles() = paparazzi.snapshot { TilesAtNight() }
+    fun detailTiles() = paparazzi.snapshot { TilesAtNight(DetailTile.RAIN) }
+
+    /** An odd number ends in a row of three. A held tile offers to hide it, and to bring back the hidden one. */
+    @Test
+    fun detailTilesHeld() = paparazzi.snapshot { TilesAtNight(DetailTile.WIND, held = true, hidden = setOf("UV")) }
 
     @androidx.compose.runtime.Composable
-    private fun TilesAtNight() {
+    private fun TilesAtNight(open: DetailTile, held: Boolean = false, hidden: Set<String> = emptySet()) {
         val f = Fixtures.forecast()
         val fmt = Format(AppSettings(), is24h = true)
         val look = Look(largeTiles = true, animated = false)
@@ -272,7 +277,7 @@ class ScreenshotTest {
                 Box(Modifier.padding(start = 16.dp, end = 16.dp, top = 150.dp)) {
                     DetailsGrid(
                         f, Live.current(f), Live.today(f), fmt, Live.days(f).getOrNull(1), Live.upcomingHours(f).take(8),
-                        openTile = "Rain today",
+                        openTile = open, openHeld = held, hidden = hidden, onHide = { _, _ -> },
                     )
                 }
             }
@@ -290,6 +295,21 @@ class ScreenshotTest {
                             app.rainerr.weather.ui.components.SkyBackground(sky, day, animate = false, floor = { 330f }, startAt = 40f)
                         }
                     }
+                }
+            }
+        }
+    }
+
+    /** Models that agree on the temperature and differ about the rain, closed and with the table open. */
+    @Test
+    fun modelAgreement() = paparazzi.snapshot {
+        val f = Fixtures.forecast()
+        val fmt = Format(AppSettings(), is24h = true)
+        RainerrTheme {
+            Box(Modifier.fillMaxSize().background(ComposeColor(0xFF2F4764)).padding(16.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ConsensusCard(f, fmt, Live.zone(f), Live.todayEpochDay(f))
+                    ConsensusCard(f, fmt, Live.zone(f), Live.todayEpochDay(f), startOpen = true)
                 }
             }
         }

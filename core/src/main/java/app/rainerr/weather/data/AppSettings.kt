@@ -13,7 +13,7 @@ enum class WidgetStyle { TRANSPARENT, DARK, LIGHT }
 // Frosted and solid are a slate blue rather than black, so a card is a little lighter than a stormy sky.
 enum class CardStyle(val veil: Long) { GLASS(0x3D000000), FROSTED(0x73202B3B), SOLID(0xC71B2532) }
 
-/** Detail tiles: two wide ones per row with a sentence that explains the value, or three compact ones. */
+/** Detail tiles: two per row with big figures, or three compact ones. */
 enum class TileSize { LARGE, COMPACT }
 
 /** Forecast model used for the main forecast. [apiId] is the Open-Meteo `models` value. */
@@ -49,6 +49,8 @@ data class AppSettings(
     val raindropsOnCards: Boolean = true,
     val cardStyle: CardStyle = CardStyle.FROSTED,
     val tileSize: TileSize = TileSize.LARGE,
+    /** The detail tiles the user has hidden, by [app.rainerr.weather.domain.DetailTile] name. */
+    val hiddenTiles: Set<String> = emptySet(),
     val backgroundLocation: Boolean = false,
     val rainAlerts: Boolean = false,
     // Rain alert options, used only while rain alerts are on. The defaults are how alerts worked before.

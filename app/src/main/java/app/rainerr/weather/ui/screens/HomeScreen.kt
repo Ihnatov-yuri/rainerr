@@ -135,6 +135,8 @@ fun HomeScreen(
     onPlanRide: (app.rainerr.weather.data.SavedLocation) -> Unit = {},
     /** Shows or hides the feels-like curve in the hourly forecast. */
     onToggleFeelsLike: () -> Unit = {},
+    /** Hides a detail tile, by its name in the settings, or brings it back. */
+    onHideTile: (String, Boolean) -> Unit = { _, _ -> },
     /** What the installed version changed, shown once after an update. */
     whatsNew: Changelog.Entry? = null,
     onDismissWhatsNew: () -> Unit = {},
@@ -193,7 +195,7 @@ fun HomeScreen(
             val pageLook = if (index == pager.currentPage) look else look.copy(animated = false)
             CompositionLocalProvider(LocalLook provides pageLook, LocalSkyPause provides skyPause) {
                 PageContent(
-                    p, state, minute, onRefresh, update, onUpdate, onToggleFeelsLike = onToggleFeelsLike,
+                    p, state, minute, onRefresh, update, onUpdate, onToggleFeelsLike = onToggleFeelsLike, onHideTile = onHideTile,
                     whatsNew = whatsNew, onDismissWhatsNew = onDismissWhatsNew, onOpenAbout = onOpenAbout,
                     onFirstCardTop = { if (index == pager.currentPage) rainFloor.floatValue = it },
                     isCurrent = index == pager.currentPage,
@@ -319,6 +321,8 @@ private fun PageContent(
     onFirstCardTop: (Float) -> Unit = {},
     isCurrent: Boolean = true,
     onToggleFeelsLike: () -> Unit = {},
+    /** Hides a detail tile, by its name in the settings, or brings it back. */
+    onHideTile: (String, Boolean) -> Unit = { _, _ -> },
     whatsNew: Changelog.Entry? = null,
     onDismissWhatsNew: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -446,7 +450,10 @@ private fun PageContent(
                             (page.location.lat * 50).roundToInt() / 50.0, (page.location.lon * 50).roundToInt() / 50.0, fmt, zone,
                             active = isCurrent, dry = dry,
                         )
-                        ForecastCard.DETAILS -> DetailsGrid(f, cur, today, fmt, days.getOrNull(1), view.ridingHours, zone, view.dry, state.settings.riding)
+                        ForecastCard.DETAILS -> DetailsGrid(
+                            f, cur, today, fmt, days.getOrNull(1), view.ridingHours, zone, view.dry, state.settings.riding,
+                            hidden = state.settings.hiddenTiles, onHide = onHideTile,
+                        )
                         ForecastCard.SUN -> SunMoonCard(f, today, page.location.lat, page.location.lon, fmt, zone, nowSec)
                         ForecastCard.MODELS -> ConsensusCard(f, fmt, zone, todayEpochDay)
                     }
