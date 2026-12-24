@@ -175,6 +175,7 @@ fun GlassCard(
     // Cards without a title still need drops of their own.
     val wet = rememberWetGlass(title?.hashCode() ?: currentCompositeKeyHash)
     Box(modifier.fillMaxWidth().clip(CardShape).background(look.veil).border(1.dp, LitEdge, CardShape)) {
+        if (wet != null) WetGlassFrost(wet, Modifier.matchParentSize())
         if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
             if (title != null) {
@@ -1649,6 +1650,7 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
                 onLongClickLabel = if (onHold != null) "Hide or show tiles" else null, onLongClick = onHold,
             )
     ) {
+        if (wet != null) WetGlassFrost(wet, Modifier.matchParentSize())
         if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(
             Modifier

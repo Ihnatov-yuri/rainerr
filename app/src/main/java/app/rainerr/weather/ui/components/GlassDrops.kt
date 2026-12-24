@@ -24,7 +24,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -349,6 +352,30 @@ internal fun rememberWetGlass(seed: Int): WetGlass? {
         }
     }
     return glass
+}
+
+/**
+ * Frosted glass, as a wet window fogs up: under the card's text the sky behind the card is shown
+ * blurred, with the card's veil and a faint haze over it. The drops and streaks on top show the same
+ * sky sharp, so they look like water clearing the glass. Android 12 and later.
+ */
+@Composable
+internal fun WetGlassFrost(glass: WetGlass, modifier: Modifier) {
+    val sky = LocalSkyCopy.current
+    if (sky == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val look = LocalLook.current
+    val blur = with(LocalDensity.current) { 14.dp.toPx() }
+    Spacer(
+        modifier
+            .graphicsLayer { renderEffect = BlurEffect(blur, blur, TileMode.Clamp) }
+            .drawBehind {
+                if (!sky.recorded) return@drawBehind
+                val shift = sky.origin - glass.origin
+                translate(shift.x, shift.y) { drawLayer(sky.layer) }
+                drawRect(look.veil)
+                drawRect(Color.White.copy(alpha = 0.05f))
+            }
+    )
 }
 
 /**

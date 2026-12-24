@@ -1,5 +1,6 @@
 package app.rainerr.weather.ui.screens
 
+import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -175,6 +176,7 @@ fun HomeScreen(
     val isDay = cur?.isDay ?: true
     // The drops on the cards look through this copy of the sky.
     val skyCopy = rememberSkyCopy()
+    val frosted = look.raindrops && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     // Ticks once a minute, and when the app returns, so "updated x min ago" and the "now" hour stay correct.
     var minute by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); minute = System.currentTimeMillis() } }
@@ -192,7 +194,9 @@ fun HomeScreen(
         SkyBackground(
             sky = sky, isDay = isDay, animate = state.settings.animatedBackground && !skyPause.value,
             strength = strength,
-            floor = { rainFloor.floatValue },
+            // Behind frosted cards the rain may fall all the way down: the frost blurs it, and the drops
+            // on the cards show it sharp. Without frost it stops at the first card, clear of the text.
+            floor = { if (frosted) Float.MAX_VALUE else rainFloor.floatValue },
             copy = skyCopy,
         )
         val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))

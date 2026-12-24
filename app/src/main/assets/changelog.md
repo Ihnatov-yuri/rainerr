@@ -4,6 +4,7 @@ Each release adds a section at the top: `## <version>` and one line per change, 
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
 ## 1.1.9
+- **Frosted glass in the rain:** on Android 12 and later the cards fog up: the sky and the rain behind them are blurred, and the drops and streaks on the glass show them sharp and upside down, as water clearing a wet window.
 - **Simpler settings:** the "Preview the raindrops" switch is gone; the drops show when it rains.
 
 ## 1.1.8
