@@ -17,13 +17,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
@@ -31,6 +34,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.dp
 import app.rainerr.weather.domain.Sky
 import app.rainerr.weather.ui.theme.skyColors
 import kotlinx.coroutines.Dispatchers
@@ -146,6 +150,12 @@ fun SkyBackground(
                         // Drawn once into the copy, which is then shown here and looked through by the cards.
                         copy.layer.record { this@drawWithContent.drawContent() }
                         drawLayer(copy.layer)
+                        // The same sky blurred once for all frosted cards, which only draw it.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val blur = 14.dp.toPx()
+                            copy.frost.renderEffect = BlurEffect(blur, blur, TileMode.Clamp)
+                            copy.frost.record { drawLayer(copy.layer) }
+                        }
                         if (!copy.recorded) copy.recorded = true
                     }
             )

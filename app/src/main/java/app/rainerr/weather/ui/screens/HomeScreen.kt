@@ -2,6 +2,7 @@ package app.rainerr.weather.ui.screens
 
 import android.os.Build
 import android.text.format.DateFormat
+import app.rainerr.weather.data.CardStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -171,12 +172,17 @@ fun HomeScreen(
         animated = state.settings.animatedBackground,
     ).let { base ->
         val (skyTop, skyBottom) = skyColors(sky, cur?.isDay ?: true)
-        base.copy(skyTop = skyTop, skyBottom = skyBottom)
+        base.copy(
+            skyTop = skyTop, skyBottom = skyBottom,
+            // Frost goes with drops that show the sky sharp (Android 13); a solid card would hide it.
+            frost = base.raindrops && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                state.settings.cardStyle != CardStyle.SOLID,
+        )
     }
     val isDay = cur?.isDay ?: true
     // The drops on the cards look through this copy of the sky.
     val skyCopy = rememberSkyCopy()
-    val frosted = look.raindrops && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val frosted = look.frost
     // Ticks once a minute, and when the app returns, so "updated x min ago" and the "now" hour stay correct.
     var minute by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); minute = System.currentTimeMillis() } }

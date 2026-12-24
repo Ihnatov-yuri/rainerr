@@ -10,6 +10,7 @@ import android.graphics.Shader
 import android.os.Build
 import android.provider.Settings
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -24,10 +25,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -52,10 +50,11 @@ import kotlin.random.Random
 /**
  * A copy of the animated sky that the cards can look through. [SkyBackground] records itself into
  * [layer] every frame and keeps [origin], its top left corner in the window, so a card can draw the
- * part of the sky that lies behind it and bend it inside its water drops.
+ * part of the sky that lies behind it and bend it inside its water drops. [frost] is the same sky
+ * blurred, for frosted cards.
  */
 @Stable
-class SkyCopy(val layer: GraphicsLayer) {
+class SkyCopy(val layer: GraphicsLayer, val frost: GraphicsLayer) {
     var origin by mutableStateOf(Offset.Zero)
     var recorded by mutableStateOf(false)
 }
@@ -63,7 +62,8 @@ class SkyCopy(val layer: GraphicsLayer) {
 @Composable
 fun rememberSkyCopy(): SkyCopy {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { SkyCopy(layer) }
+    val frost = rememberGraphicsLayer()
+    return remember(layer, frost) { SkyCopy(layer, frost) }
 }
 
 /** The sky behind the cards, when the screen has one to look through. Without it the drops are drawn by hand. */
@@ -355,27 +355,28 @@ internal fun rememberWetGlass(seed: Int): WetGlass? {
 }
 
 /**
- * Frosted glass, as a wet window fogs up: under the card's text the sky behind the card is shown
- * blurred, with the card's veil and a faint haze over it. The drops and streaks on top show the same
- * sky sharp, so they look like water clearing the glass. Android 12 and later.
+ * The card's background: its veil, or in rain frosted glass, as a wet window fogs up. The sky behind
+ * the card is then shown blurred, with the veil and a faint haze over it, and the drops and streaks
+ * on top show the same sky sharp, so they look like water clearing the glass. The blur is worked out
+ * once for the whole sky in [SkyCopy.frost] and shared by every card.
  */
 @Composable
-internal fun WetGlassFrost(glass: WetGlass, modifier: Modifier) {
+internal fun Modifier.glassBackground(veil: Color): Modifier {
     val sky = LocalSkyCopy.current
-    if (sky == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val look = LocalLook.current
-    val blur = with(LocalDensity.current) { 14.dp.toPx() }
-    Spacer(
-        modifier
-            .graphicsLayer { renderEffect = BlurEffect(blur, blur, TileMode.Clamp) }
-            .drawBehind {
-                if (!sky.recorded) return@drawBehind
-                val shift = sky.origin - glass.origin
-                translate(shift.x, shift.y) { drawLayer(sky.layer) }
-                drawRect(look.veil)
-                drawRect(Color.White.copy(alpha = 0.05f))
+    if (!LocalLook.current.frost || sky == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        return background(veil)
+    }
+    val origin = remember { mutableStateOf(Offset.Zero) }
+    return this
+        .onGloballyPositioned { origin.value = it.positionInWindow() }
+        .drawBehind {
+            if (sky.recorded) {
+                val shift = sky.origin - origin.value
+                translate(shift.x, shift.y) { drawLayer(sky.frost) }
             }
-    )
+            drawRect(veil)
+            drawRect(Color.White.copy(alpha = 0.05f))
+        }
 }
 
 /**

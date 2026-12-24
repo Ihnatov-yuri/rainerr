@@ -154,12 +154,14 @@ private val CardShape = RoundedCornerShape(24.dp)
  * How the cards are drawn; set once for the forecast from the appearance settings and the sky.
  * [raindrops] lets rain land on the cards, [wetness] says how hard it rains (1 = moderate) and
  * [animated] is off when the sky animation is switched off. [skyTop] and [skyBottom] are the colours
- * of the sky, which a drop shows upside down.
+ * of the sky, which a drop shows upside down. [frost] fogs the cards up.
  */
 data class Look(
     val veil: Color = CardVeil, val raindrops: Boolean = false, val largeTiles: Boolean = false,
     val wetness: Float = 1f, val animated: Boolean = true,
     val skyTop: Color = Color(0xFF3D4C5E), val skyBottom: Color = Color(0xFF66788C),
+    /** Frosted cards in rain: the sky behind them blurred, clear through the drops. */
+    val frost: Boolean = false,
 )
 
 val LocalLook = staticCompositionLocalOf { Look() }
@@ -174,8 +176,7 @@ fun GlassCard(
     val look = LocalLook.current
     // Cards without a title still need drops of their own.
     val wet = rememberWetGlass(title?.hashCode() ?: currentCompositeKeyHash)
-    Box(modifier.fillMaxWidth().clip(CardShape).background(look.veil).border(1.dp, LitEdge, CardShape)) {
-        if (wet != null) WetGlassFrost(wet, Modifier.matchParentSize())
+    Box(modifier.fillMaxWidth().clip(CardShape).glassBackground(look.veil).border(1.dp, LitEdge, CardShape)) {
         if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
             if (title != null) {
@@ -1575,7 +1576,7 @@ private fun TilePanel(
         val shape = RoundedCornerShape(16.dp)
         val color = p.tile?.color ?: Color.White
         Column(
-            Modifier.padding(top = gap).fillMaxWidth().clip(shape).background(look.veil)
+            Modifier.padding(top = gap).fillMaxWidth().clip(shape).glassBackground(look.veil)
                 .border(1.dp, color.copy(alpha = 0.45f), shape)
                 .padding(horizontal = 12.dp, vertical = if (p.kind == PanelKind.EXPLAIN) 12.dp else 0.dp),
         ) {
@@ -1641,7 +1642,7 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
             .onVisibilityChanged(minFractionVisible = 0.4f) { if (it) seen = true }
             .graphicsLayer { scaleX = press.value; scaleY = press.value; alpha = appear.value }
             .clip(shape)
-            .background(look.veil)
+            .glassBackground(look.veil)
             .border(1.dp, LitEdge, shape)
             .border(1.dp, edge, shape)
             .combinedClickable(
@@ -1650,7 +1651,6 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
                 onLongClickLabel = if (onHold != null) "Hide or show tiles" else null, onLongClick = onHold,
             )
     ) {
-        if (wet != null) WetGlassFrost(wet, Modifier.matchParentSize())
         if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(
             Modifier
