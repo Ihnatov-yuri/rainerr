@@ -112,7 +112,7 @@ fun AboutScreen(
 
             Heading("Forecast data")
             Body(
-                "Open-Meteo.com, with the models of ECMWF (IFS and AIFS), DWD (ICON), Météo-France (AROME), " +
+                "Open-Meteo.com, with the models of ECMWF (IFS and AIFS), DWD (ICON), KNMI (HARMONIE), Météo-France (AROME), " +
                     "the UK Met Office and NOAA (GFS), and ERA5 for what is normal for the season. MET Norway for " +
                     "the model comparison and as a fallback. Both licensed under CC BY 4.0."
             )

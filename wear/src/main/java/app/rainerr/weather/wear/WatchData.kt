@@ -121,7 +121,7 @@ object WatchData {
                 locationId = loc.id,
                 timezone = primary.timezone,
                 fetchedAt = nowMs,
-                model = p.settings.model.label,
+                model = primary.modelLabel.ifEmpty { p.settings.model.label },
                 current = primary.current,
                 hourly = primary.hourly,
                 // The phone's normals for these days stay; the watch does not download them.

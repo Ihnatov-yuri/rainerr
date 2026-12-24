@@ -24,19 +24,33 @@ object OpenMeteo {
         "gfs_seamless" to "NOAA GFS",
     )
 
-    class Primary(
+    data class Primary(
         val timezone: String,
         val current: Current,
         val hourly: List<Hour>,
         val daily: List<Day>,
         val nowcast: List<NowcastPoint>,
         val elevation: Double? = null,
+        /** The model the forecast came from, as the app names it. */
+        val modelLabel: String = "",
     )
 
     private fun coords(lat: Double, lon: Double) =
         "latitude=${"%.4f".format(Locale.US, lat)}&longitude=${"%.4f".format(Locale.US, lon)}"
 
     suspend fun forecast(lat: Double, lon: Double, model: ForecastModel): Primary {
+        val choice = model.choiceFor(lat, lon)
+        val primary = parsePrimary(Http.getJson(forecastUrl(lat, lon, choice.apiId, nowcast = choice.nowcastFrom == choice.apiId)))
+        // The next three hours from a model with real 15-minute steps; without it the main model's.
+        val nowcast = if (choice.nowcastFrom == choice.apiId) primary.nowcast else
+            runCatching { parseNowcast(Http.getJson(nowcastUrl(lat, lon, choice.nowcastFrom))) }.getOrDefault(emptyList())
+        return primary.copy(nowcast = nowcast, modelLabel = choice.label)
+    }
+
+    private fun nowcastUrl(lat: Double, lon: Double, apiId: String) = "$FORECAST?${coords(lat, lon)}" +
+        "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0&timeformat=unixtime&models=$apiId"
+
+    private fun forecastUrl(lat: Double, lon: Double, apiId: String, nowcast: Boolean): String {
         val url = "$FORECAST?${coords(lat, lon)}" +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code," +
             "cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,uv_index,visibility," +
@@ -47,11 +61,11 @@ object OpenMeteo {
             "sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant" +
             // A step holds the 15 minutes before its time stamp, so the first one has mostly gone by when it
             // arrives: 13 steps cover the full 3 hours ahead.
-            "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0" +
+            (if (nowcast) "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0" else "") +
             // Yesterday's hours come along for "3° colder than yesterday"; the views skip past hours and days.
             "&past_days=1&forecast_days=14&timezone=auto&timeformat=unixtime" +
-            "&models=${model.apiId}"
-        return parsePrimary(Http.getJson(url))
+            "&models=$apiId"
+        return url
     }
 
     /**
@@ -155,18 +169,7 @@ object OpenMeteo {
             }
         }
 
-        val m = root.obj("minutely_15")
-        val nowcast = buildList {
-            if (m != null) {
-                val t = m.arr("time").longs()
-                val p = m.arr("precipitation").doubles()
-                for (i in t.indices) {
-                    val time = t[i] ?: continue
-                    val v = p.getOrNull(i) ?: continue
-                    add(NowcastPoint(time, v))
-                }
-            }
-        }
+        val nowcast = parseNowcast(root)
         if (hourly.isEmpty() || daily.isEmpty()) throw IOException("Incomplete forecast")
         // The API's daily code is the most severe weather of the whole day, night included, so a mostly
         // sunny day with an overcast hour reads "Cloudy". The hours say what the day is really like.
@@ -180,7 +183,19 @@ object OpenMeteo {
         return Primary(timezone, current, hourly, described, nowcast, root.double("elevation"))
     }
 
-    suspend fun consensus(lat: Double, lon: Double): Consensus {
+    /** The 15-minute precipitation steps of an answer, empty when it has none. */
+    fun parseNowcast(root: JsonObject): List<NowcastPoint> = buildList {
+        val m = root.obj("minutely_15") ?: return@buildList
+        val t = m.arr("time").longs()
+        val p = m.arr("precipitation").doubles()
+        for (i in t.indices) {
+            val time = t[i] ?: continue
+            val v = p.getOrNull(i) ?: continue
+            add(NowcastPoint(time, v))
+        }
+    }
+
+        suspend fun consensus(lat: Double, lon: Double): Consensus {
         val ids = CONSENSUS_MODELS.joinToString(",") { it.first }
         val url = "$FORECAST?${coords(lat, lon)}" +
             "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum" +

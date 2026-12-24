@@ -53,7 +53,7 @@ class WeatherRepository(
                     locationId = location.id,
                     timezone = p.timezone,
                     fetchedAt = System.currentTimeMillis(),
-                    model = settings.model.label,
+                    model = p.modelLabel.ifEmpty { settings.model.label },
                     current = p.current,
                     hourly = p.hourly,
                     daily = NormalsStore.apply(p.daily, normals.await(), zone),

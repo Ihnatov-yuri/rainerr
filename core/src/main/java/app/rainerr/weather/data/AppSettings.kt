@@ -18,13 +18,42 @@ enum class TileSize { LARGE, COMPACT }
 
 /** Forecast model used for the main forecast. [apiId] is the Open-Meteo `models` value. */
 enum class ForecastModel(val apiId: String, val label: String, val description: String) {
-    AUTO("best_match", "Auto (best local model)", "Picks the sharpest regional model for your location, then ECMWF for later days"),
+    AUTO(
+        "best_match", "Auto (best local model)",
+        "KNMI for the Netherlands and Belgium, Météo-France for France, the UK Met Office for Britain and Ireland, elsewhere Open-Meteo's best match",
+    ),
     ECMWF_IFS("ecmwf_ifs", "ECMWF IFS (9 km)", "European Centre flagship physics model"),
     ECMWF_AIFS("ecmwf_aifs025_single", "ECMWF AIFS (AI)", "European Centre machine-learning model"),
     ICON("icon_seamless", "DWD ICON", "German Weather Service, 2 km over Central Europe"),
     METEOFRANCE("meteofrance_seamless", "Météo-France", "AROME 1.3 km over France and neighbours"),
     UKMO("ukmo_seamless", "UK Met Office", "UKV 2 km over the British Isles"),
     GFS("gfs_seamless", "NOAA GFS", "US global model"),
+}
+
+/**
+ * The model a place's forecast is fetched with and how the app names it. [nowcastFrom] is the model
+ * for the rain of the next three hours in 15-minute steps: a model with real 15-minute output where
+ * the main one has only hourly values.
+ */
+data class ModelChoice(val apiId: String, val label: String, val nowcastFrom: String = apiId)
+
+/**
+ * Where a regional model is known to be the sharpest, Auto asks for it by name; Open-Meteo's own
+ * best match, for example, leaves KNMI out over the Netherlands. The areas are rough boxes, checked in
+ * order, each well inside the model's own domain.
+ */
+fun ForecastModel.choiceFor(lat: Double, lon: Double): ModelChoice {
+    if (this != ForecastModel.AUTO) return ModelChoice(apiId, label)
+    return when {
+        // KNMI HARMONIE, 2 km over the Netherlands and Belgium and updated every hour, then ECMWF.
+        // It has hourly steps only, so the next three hours come from the best match (DWD ICON-D2 there).
+        lat in 49.4..53.8 && lon in 2.5..7.3 -> ModelChoice("knmi_seamless", "KNMI HARMONIE, then ECMWF", nowcastFrom = "best_match")
+        // UK Met Office UKV, 2 km over the British Isles; hourly steps as well.
+        lat in 49.8..61.0 && lon in -11.0..1.8 -> ModelChoice("ukmo_seamless", "UK Met Office UKV", nowcastFrom = "best_match")
+        // Météo-France AROME, 1.3 km over France and its neighbours, with real 15-minute steps.
+        lat in 41.3..51.2 && lon in -5.3..9.6 -> ModelChoice("meteofrance_seamless", "Météo-France AROME")
+        else -> ModelChoice("best_match", "Open-Meteo best match")
+    }
 }
 
 enum class RefreshInterval(val minutes: Long, val label: String) {

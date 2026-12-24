@@ -1,6 +1,8 @@
 package app.rainerr.weather
 
 import app.rainerr.weather.data.AppSettings
+import app.rainerr.weather.data.ForecastModel
+import app.rainerr.weather.data.choiceFor
 import app.rainerr.weather.data.MetNo
 import app.rainerr.weather.data.OpenMeteo
 import app.rainerr.weather.data.TempUnit
@@ -17,6 +19,21 @@ import org.junit.Test
 import java.time.ZoneId
 
 class ParsingTest {
+    @Test
+    fun autoPicksTheRegionalModel() {
+        fun id(lat: Double, lon: Double) = ForecastModel.AUTO.choiceFor(lat, lon).apiId
+        assertEquals("knmi_seamless", id(52.13, 5.03))      // Maarssen
+        assertEquals("knmi_seamless", id(50.85, 4.35))      // Brussels
+        assertEquals("ukmo_seamless", id(51.51, -0.13))     // London
+        assertEquals("meteofrance_seamless", id(48.86, 2.35)) // Paris
+        assertEquals("best_match", id(36.75, -3.86))        // La Herradura
+        assertEquals("best_match", id(28.1, -15.43))        // Las Palmas
+        // KNMI has hourly steps only: the next three hours come from the best match.
+        assertEquals("best_match", ForecastModel.AUTO.choiceFor(52.13, 5.03).nowcastFrom)
+        // A model chosen in Settings is used everywhere.
+        assertEquals("icon_seamless", ForecastModel.ICON.choiceFor(52.13, 5.03).apiId)
+    }
+
     @Test
     fun parsesOpenMeteoPrimary() {
         val p = OpenMeteo.parsePrimary(Fixtures.json("openmeteo_primary.json"))
