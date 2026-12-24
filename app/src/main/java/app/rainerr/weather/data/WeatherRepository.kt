@@ -54,6 +54,14 @@ class WeatherRepository(
             val forecast = if (p != null) {
                 val zone = runCatching { ZoneId.of(p.timezone) }.getOrDefault(ZoneId.systemDefault())
                 val metPoints = metno?.await()?.getOrNull()
+                // The radar's steps: fresh ones, or, for a background refresh that may not fetch them, the
+                // ones of the last refresh while they are recent and still ahead.
+                val fresh = radar?.await().orEmpty()
+                val nowSec = System.currentTimeMillis() / 1000
+                val carried = if (previous == null || nowSec - previous.radarAt !in 0..20 * 60) emptyList()
+                else previous.nowcast.filter { it.time > nowSec && it.time <= previous.radarUntil }
+                val radarSteps = fresh.ifEmpty { carried }
+                val radarAt = if (fresh.isNotEmpty()) nowSec else previous?.radarAt ?: 0
                 val cons = if (consensus == null) previous?.consensus else consensus.await().getOrNull()?.let { c ->
                     if (metPoints != null) c.copy(models = c.models + MetNo.dailyRun(metPoints, zone, c.dates)) else c
                 }
@@ -65,7 +73,9 @@ class WeatherRepository(
                     current = p.current,
                     hourly = p.hourly,
                     daily = NormalsStore.apply(p.daily, normals.await(), zone),
-                    nowcast = KnmiRadar.merge(p.nowcast, radar?.await().orEmpty()),
+                    nowcast = KnmiRadar.merge(p.nowcast, radarSteps),
+                    radarUntil = radarSteps.lastOrNull()?.time ?: 0,
+                    radarAt = if (radarSteps.isEmpty()) 0 else radarAt,
                     elevation = p.elevation,
                     consensus = cons,
                     airQuality = if (air == null) previous?.airQuality else air.await().getOrNull(),

@@ -66,6 +66,13 @@ class ParsingTest {
         assertEquals(0.1, rate.single().second, 1e-9)
         assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
             """[{"data":{"2026-12-24T20:20:00Z":"NaN"}}]""")).isEmpty())
+        // A gap inside the radar's span takes the radar's neighbours, not the model.
+        val gappy = listOf(NowcastPoint(1798144200L, 0.0), NowcastPoint(1798146000L, 0.4))
+        val withModel = listOf(NowcastPoint(1798145100L, 3.0))
+        assertEquals(listOf(0.0, 0.2, 0.4), KnmiRadar.merge(withModel, gappy).map { it.precip })
+        // Units it does not know make the answer unusable.
+        assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"units":"kg/m2/s","data":{"2026-12-24T20:20:00Z":"0.0005"}}]""")).isEmpty())
         // A value that cannot be five minutes of rain makes the answer unusable.
         assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
             """[{"data":{"2026-12-24T20:20:00Z":"-1"}}]""")).isEmpty())

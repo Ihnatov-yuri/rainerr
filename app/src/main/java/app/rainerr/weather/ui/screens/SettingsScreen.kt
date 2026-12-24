@@ -309,7 +309,7 @@ private fun KnmiKeyRow(key: String, onSet: (String) -> Unit) {
     Link(
         "KNMI key for the rain radar",
         if (key.isBlank()) "Not set. In the Netherlands and Belgium the next two hours of rain come from KNMI's radar " +
-            "while the app is open, through access that everyone shares. A free key of your own makes it reliable " +
+            "while the app is open, through access that everyone shares. A free key of your own gives it its own quota " +
             "and lets the rain alerts and widgets use the radar too."
         else "Set. The radar also feeds the rain alerts and widgets.",
         onClick = { open = true },

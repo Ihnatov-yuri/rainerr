@@ -41,7 +41,7 @@ object KnmiRadar {
             "&INFO_FORMAT=application/json&TIME=${iso(start)}/${iso(end)}"
         val headers = if (key.isEmpty()) emptyMap() else mapOf("Authorization" to key)
         // Short timeouts: the radar is extra, and the forecast should not wait long for it.
-        return steps(parse(Http.getElement(url, headers, connectMs = 4_000, readMs = 5_000)))
+        return steps(parse(Http.getElement(url, headers, connectMs = 7_000, readMs = 6_000)))
     }
 
     private fun iso(sec: Long) = Instant.ofEpochSecond(sec).toString()
@@ -59,9 +59,13 @@ object KnmiRadar {
         } ?: return emptyList()
         val series = latestSeries(layer["data"] ?: return emptyList()) ?: return emptyList()
         // The layer holds 5-minute amounts in mm; should it ever give a rate per hour, that is a twelfth.
+        // Any other unit makes the answer unusable rather than misread.
         val units = (layer["units"] as? JsonPrimitive)?.content.orEmpty().lowercase(Locale.US).replace(" ", "")
-        val perHour = units.endsWith("/h") || units.endsWith("h-1") || units.endsWith("/hr")
-        if (units.contains("s-1")) return emptyList()
+        val perHour = when (units) {
+            "", "mm", "kg/m2", "kgm-2", "kg/m^2", "kgm**-2" -> false
+            "mm/h", "mmh-1", "mm/hr", "mm/hour", "kg/m2/h", "kgm-2h-1" -> true
+            else -> return emptyList()
+        }
         val out = series.mapNotNull { (time, value) ->
             val t = runCatching { Instant.parse(time).epochSecond }.getOrNull() ?: return@mapNotNull null
             val v = (value as? JsonPrimitive)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() } ?: return@mapNotNull null
@@ -99,11 +103,29 @@ object KnmiRadar {
         }
     }
 
-    /** One step every quarter hour: the radar's where it has one, the model's everywhere else. */
-    fun merge(model: List<NowcastPoint>, radar: List<NowcastPoint>): List<NowcastPoint> {
+    /**
+     * One step every quarter hour: the radar's over its own span, the model's before and after it. A
+     * quarter the radar lacks inside its span takes the mean of the radar's steps on either side, so the
+     * model never puts in a shower the radar does not see.
+     */
+    fun merge(model: List<NowcastPoint>, radar: List<NowcastPoint>, step: Long = 15 * 60L): List<NowcastPoint> {
         if (radar.isEmpty()) return model
-        val byTime = model.associateBy { it.time } + radar.associateBy { it.time }
-        return byTime.values.sortedBy { it.time }
+        val first = radar.first().time
+        val last = radar.last().time
+        val byTime = radar.associateBy { it.time }
+        val span = buildList {
+            var t = first
+            while (t <= last) {
+                val own = byTime[t]
+                if (own != null) add(own) else {
+                    val before = radar.last { it.time < t }
+                    val after = radar.first { it.time > t }
+                    add(NowcastPoint(t, (before.precip + after.precip) / 2))
+                }
+                t += step
+            }
+        }
+        return model.filter { it.time < first } + span + model.filter { it.time > last }
     }
 
     private class Cached(val lat: Double, val lon: Double, val key: String, val at: Long, val points: List<NowcastPoint>)
@@ -116,7 +138,7 @@ object KnmiRadar {
     suspend fun nowcastCached(lat: Double, lon: Double, apiKey: String?, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
         val key = apiKey?.trim().orEmpty()
         cached?.let { c ->
-            if (c.key == key && now - c.at < 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
+            if (c.key == key && now - c.at in 0 until 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
         }
         val points = nowcast(lat, lon, apiKey, now)
         if (points.isNotEmpty()) cached = Cached(lat, lon, key, now, points)

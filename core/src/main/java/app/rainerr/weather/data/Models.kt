@@ -34,6 +34,12 @@ data class Forecast(
      * main forecast and carry these over, so the app renews them itself when they are older than an hour.
      */
     val detailsAt: Long = 0,
+    /**
+     * The radar's part of [nowcast]: its steps up to [radarUntil] (epoch seconds) came from KNMI's radar
+     * nowcast fetched at [radarAt] (epoch seconds); 0 when none did.
+     */
+    val radarUntil: Long = 0,
+    val radarAt: Long = 0,
 )
 
 @Serializable
