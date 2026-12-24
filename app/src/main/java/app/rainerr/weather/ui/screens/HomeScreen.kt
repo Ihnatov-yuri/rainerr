@@ -164,10 +164,9 @@ fun HomeScreen(
     val raining = sky in setOf(Sky.DRIZZLE, Sky.RAIN, Sky.SLEET, Sky.THUNDER)
     val look = Look(
         veil = Color(state.settings.cardStyle.veil),
-        raindrops = state.settings.raindropsOnCards && (raining || state.settings.previewRain),
+        raindrops = state.settings.raindropsOnCards && raining,
         largeTiles = state.settings.tileSize == TileSize.LARGE,
-        // The preview rains moderately, whatever the weather.
-        wetness = if (!raining) 1f else (if (sky == Sky.DRIZZLE) 0.6f else 1f) * strength,
+        wetness = (if (sky == Sky.DRIZZLE) 0.6f else 1f) * strength,
         animated = state.settings.animatedBackground,
     ).let { base ->
         val (skyTop, skyBottom) = skyColors(sky, cur?.isDay ?: true)
