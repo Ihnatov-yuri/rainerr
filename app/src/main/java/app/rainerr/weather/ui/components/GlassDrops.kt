@@ -127,7 +127,7 @@ internal class DropField(seed: Int) {
         var k = 0
         while (k < count) { if (x[k] > w || y[k] > h) remove(k) else k++ }
         // Already wet when the card first shows: run the field for a while in coarse steps.
-        if (first) repeat(400) { step(0.1f, wetness) }
+        if (first) repeat(600) { step(1f / 15f, wetness) }
     }
 
     fun step(dtIn: Float, wetness: Float) {
@@ -160,7 +160,8 @@ internal class DropField(seed: Int) {
                         vy[i] *= 0.2f
                         drift[i] = (rnd.nextFloat() - 0.5f) * 0.35f
                     }
-                    if (trail[i] <= 0f) leaveTrail(i)
+                    // One streak per short stretch of the way, however far the drop came this step.
+                    while (trail[i] <= 0f && sliding[i]) leaveTrail(i, -trail[i])
                     if (r[i] < STOP * d) { sliding[i] = false; life[i] = 6f + rnd.nextFloat() * 10f; tall[i] = 1.1f }
                 }
                 if (y[i] - r[i] > height) { remove(i); continue }
@@ -175,23 +176,29 @@ internal class DropField(seed: Int) {
         }
     }
 
-    /** Behind a running drop: a wet streak over the stretch it just ran, and now and then a bead. */
-    private fun leaveTrail(i: Int) {
+    /**
+     * Behind a running drop: a wet streak over a stretch of the way it ran, [back] pixels further up
+     * than its top, and now and then a bead.
+     */
+    private fun leaveTrail(i: Int, back: Float) {
         val gap = r[i] * (0.6f + rnd.nextFloat() * 0.4f)
-        trail[i] = gap
-        val wide = r[i] * 0.4f
+        trail[i] += gap
+        val wide = r[i] * 0.28f
         val half = gap * 0.65f
-        if (add(x[i], y[i] - r[i] * 0.55f - gap * 0.5f, wide)) {
+        // Above the drop's own top, so the streak never paints over the drop.
+        val top = y[i] - r[i] * stretch(i) - back
+        if (add(x[i], top - half, wide, streakSlot = true)) {
             val k = count - 1
             streak[k] = true
             tall[k] = (half / wide).coerceAtLeast(1f)
-            life[k] = 3.5f + rnd.nextFloat() * 2.5f
+            life[k] = 2.5f + rnd.nextFloat() * 1.5f
         }
         if (++beads[i] % (2 + rnd.nextInt(3)) == 0) {
             // A bead left behind takes a little of the water.
             val br = r[i] * (0.18f + rnd.nextFloat() * 0.17f)
-            if (add(x[i] + (rnd.nextFloat() - 0.5f) * r[i] * 0.5f, y[i] - r[i] * 1.1f, br)) {
+            if (add(x[i] + (rnd.nextFloat() - 0.5f) * r[i] * 0.5f, top - r[i] * 0.2f, br)) {
                 r[i] = sqrt(max(r[i] * r[i] - br * br, 0f))
+                if (r[i] < STOP * density) { sliding[i] = false; life[i] = 6f + rnd.nextFloat() * 10f; tall[i] = 1.1f }
             }
         }
     }
@@ -242,8 +249,19 @@ internal class DropField(seed: Int) {
         }
     }
 
-    private fun add(px: Float, py: Float, rr: Float): Boolean {
-        if (count >= MAX || px < 0f || px > width || py < 0f || py > height) return false
+    /**
+     * Adds a drop, or with [streakSlot] a streak. Streaks may take only part of the room; when the
+     * field is full a new drop takes the place of the oldest streak.
+     */
+    private fun add(px: Float, py: Float, rr: Float, streakSlot: Boolean = false): Boolean {
+        if (px < 0f || px > width || py < 0f || py > height) return false
+        if (streakSlot && streaks() >= MAX_STREAKS) return false
+        if (count >= MAX) {
+            var oldest = -1
+            for (j in 0 until count) if (streak[j] && (oldest < 0 || life[j] < life[oldest])) oldest = j
+            if (oldest < 0) return false
+            remove(oldest)
+        }
         val k = count++
         x[k] = px; y[k] = py; r[k] = rr; vy[k] = 0f; drift[k] = 0f; hold[k] = 0f; trail[k] = 0f
         sliding[k] = false; streak[k] = false; beads[k] = 0
@@ -251,6 +269,12 @@ internal class DropField(seed: Int) {
         outline[k] = rnd.nextInt(SHAPES)
         life[k] = 14f + rnd.nextFloat() * 22f
         return true
+    }
+
+    private fun streaks(): Int {
+        var n = 0
+        for (j in 0 until count) if (streak[j]) n++
+        return n
     }
 
     private fun remove(i: Int) {
@@ -264,7 +288,8 @@ internal class DropField(seed: Int) {
     companion object {
         /** How many drop outlines there are to choose from. */
         const val SHAPES = 4
-        private const val MAX = 240
+        private const val MAX = 260
+        private const val MAX_STREAKS = 110
         /** Radius in dp above which a drop is heavy enough to run. */
         private const val SLIDE = 3.2f
         /** A running drop that has shrunk below this radius in dp stops. */
@@ -328,8 +353,8 @@ internal fun rememberWetGlass(seed: Int): WetGlass? {
 
 /**
  * Lies over the card's veil and under its text: inside each drop it shows the sky behind the card,
- * bent and turned over as a lens does, clearer than the frosted glass around it, with a glint at the
- * top and a darker lower edge. Android 13 and later; [WetGlassHighlights] draws the drops by hand on
+ * bent and turned over as a lens does, clearer than the frosted glass around it, with a dark rim at
+ * the top, a bright crescent of light at the bottom and a small glint. Android 13 and later; [WetGlassHighlights] draws the drops by hand on
  * older phones.
  */
 @Composable
@@ -380,7 +405,8 @@ internal fun WetGlassLens(glass: WetGlass, modifier: Modifier) {
 
 /**
  * Drawn over the card's text. With the lens this layer is empty; without it the drops are painted:
- * a body filled with the sky turned upside down, a dark lower edge and a glint.
+ * a body filled with the sky turned upside down, a dark rim, a bright crescent at the bottom and a
+ * glint.
  */
 @Composable
 internal fun WetGlassHighlights(glass: WetGlass, modifier: Modifier) {
@@ -403,7 +429,9 @@ private fun lighten(c: Color, amount: Float) = Color(
 )
 
 private fun DrawScope.paintDrops(f: DropField, body: Brush) {
-    for (i in 0 until f.count) {
+    // Streaks first, so a drop always lies on top of the wet line behind it.
+    for (pass in 0..1) for (i in 0 until f.count) {
+        if (f.isStreak(i) != (pass == 0)) continue
         val a = f.alpha(i)
         if (a <= 0.01f) continue
         val rx = f.r[i]
@@ -468,7 +496,9 @@ internal class Lens {
         }
         map.eraseColor(0)
         canvas.setBitmap(map)
-        for (i in 0 until f.count) {
+        // Streaks first, so a drop always lies on top of the wet line behind it.
+        for (pass in 0..1) for (i in 0 until f.count) {
+            if (f.isStreak(i) != (pass == 0)) continue
             val a = f.alpha(i)
             if (a <= 0.01f) continue
             val rx = f.r[i] * mapScale
@@ -476,7 +506,7 @@ internal class Lens {
             val cx = f.x[i] * mapScale; val cy = f.y[i] * mapScale
             dst.set(cx - rx, cy - ry, cx + rx, cy + ry)
             paint.alpha = (a * 255).toInt()
-            canvas.drawBitmap(sprites[if (f.isStreak(i)) 0 else f.shape(i)], null, dst, paint)
+            canvas.drawBitmap(if (pass == 0) streakSprite else sprites[f.shape(i)], null, dst, paint)
         }
         canvas.setBitmap(null)
         shader.setInputShader("drops", BitmapShader(map, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
@@ -491,9 +521,30 @@ internal class Lens {
         /**
          * The drop outlines: each a lump of water seen from above, flatter on top and fuller at the
          * bottom, its edge a little uneven. Red and green say which way the surface faces, blue how
-         * thick the water is. The first outline is a plain one, also used for the streaks.
+         * thick the water is. The first outline is a plain one.
          */
         val sprites: Array<Bitmap> by lazy { Array(DropField.SHAPES) { sprite(it) } }
+
+        /**
+         * A streak: a thin film of water, nearly flat, so it only clears the frosted glass and bends
+         * the sky a little, with no rim, crescent or glint of its own.
+         */
+        val streakSprite: Bitmap by lazy {
+            val px = IntArray(SPRITE * SPRITE)
+            val c = SPRITE / 2f
+            val rad = c - 3f
+            for (j in 0 until SPRITE) for (i in 0 until SPRITE) {
+                val dx = (i + 0.5f - c) / rad
+                val dy = (j + 0.5f - c) / rad
+                val d = sqrt(dx * dx + dy * dy)
+                if (d >= 1f) continue
+                val cover = ((1f - d) * rad / 4f).coerceIn(0f, 1f)
+                val rr = ((dx * 0.12f * 0.5f + 0.5f) * 255).toInt().coerceIn(0, 255)
+                val gg = ((dy * 0.12f * 0.5f + 0.5f) * 255).toInt().coerceIn(0, 255)
+                px[j * SPRITE + i] = ((cover * 255).toInt() shl 24) or (rr shl 16) or (gg shl 8) or 255
+            }
+            Bitmap.createBitmap(px, SPRITE, SPRITE, Bitmap.Config.ARGB_8888)
+        }
 
         private fun sprite(shape: Int): Bitmap {
             val px = IntArray(SPRITE * SPRITE)
@@ -512,7 +563,7 @@ internal class Lens {
                 val d = sqrt(dx * dx + dy * dy) / reach
                 if (d >= 1f) continue
                 val cover = ((1f - d) * rad * reach / 1.5f).coerceIn(0f, 1f)
-                // A drop is a flattened dome: thin at the edge, steep there, nearly flat on top.
+                // Seen from above the water rises like a dome: thin and steep at the edge, thickest in the middle.
                 val z = sqrt(1f - d * d)
                 val nx = dx / reach / max(sqrt(dx * dx + dy * dy) / reach, 1e-3f) * d
                 val ny = dy / reach / max(sqrt(dx * dx + dy * dy) / reach, 1e-3f) * d

@@ -198,10 +198,10 @@ fun SettingsScreen(
                     onChange { it.copy(animatedBackground = v) }
                 }
                 Toggle("Raindrops on cards", "Rain lands on the cards as drops of water that bend the sky behind them, run down and dry off again.", settings.raindropsOnCards) { v ->
-                    onChange { it.copy(raindropsOnCards = v) }
+                    onChange { it.copy(raindropsOnCards = v, previewRain = it.previewRain && v) }
                 }
                 if (settings.raindropsOnCards) {
-                    Toggle("Preview the raindrops", "Shows the drops on the cards in any weather, to see how they look.", settings.previewRain) { v ->
+                    Toggle("Preview the raindrops", "Shows the drops on the cards in any weather, to see how they look. Stays on until you turn it off.", settings.previewRain) { v ->
                         onChange { it.copy(previewRain = v) }
                     }
                 }
