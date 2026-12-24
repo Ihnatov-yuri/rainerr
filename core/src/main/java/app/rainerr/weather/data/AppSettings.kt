@@ -87,7 +87,8 @@ data class AppSettings(
     val raindropsOnCards: Boolean = true,
     /**
      * The user's own key for KNMI's open data, for the radar rain forecast in the Netherlands and Belgium.
-     * Kept on the phone only; without it the radar is read through KNMI's shared anonymous access.
+     * Kept in the app's settings and left out of what goes to the watch; without it the radar is read
+     * through KNMI's shared anonymous access, and only while the app is open.
      */
     val knmiKey: String = "",
     val cardStyle: CardStyle = CardStyle.FROSTED,

@@ -26,11 +26,13 @@ object Http {
         getElement(url, headers) as? JsonObject ?: throw IOException("Unexpected response")
 
     /** For answers that can be a list, such as an Open-Meteo request for several places at once. */
-    suspend fun getElement(url: String, headers: Map<String, String> = emptyMap()): JsonElement = withContext(Dispatchers.IO) {
+    suspend fun getElement(
+        url: String, headers: Map<String, String> = emptyMap(), connectMs: Int = 10_000, readMs: Int = 15_000,
+    ): JsonElement = withContext(Dispatchers.IO) {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 10_000
-            conn.readTimeout = 15_000
+            conn.connectTimeout = connectMs
+            conn.readTimeout = readMs
             conn.setRequestProperty("User-Agent", USER_AGENT)
             conn.setRequestProperty("Accept", "application/json")
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }

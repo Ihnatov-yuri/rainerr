@@ -28,7 +28,8 @@ class WeatherRepository(
      * Only the primary forecast (or MET Norway as fallback) is required; the rest degrade gracefully.
      *
      * [full] is false for background refreshes: they feed the widgets and rain alerts, which need the
-     * main forecast only. One request then replaces four, and the model comparison and air quality of
+     * main forecast only, plus KNMI's radar in the Netherlands and Belgium when the user has a KNMI key.
+     * One or two requests then replace five, and the model comparison and air quality of
      * the last full refresh are carried over until the app is opened.
      */
     suspend fun refresh(location: SavedLocation, settings: AppSettings, full: Boolean = true): Forecast = lockFor(location.id).withLock {
@@ -36,9 +37,12 @@ class WeatherRepository(
         val previous = cache.read(location.id)
         coroutineScope {
             val primary = async { runCatching { OpenMeteo.forecast(location.lat, location.lon, settings.model) } }
-            // In the Netherlands and Belgium the next two hours of rain come from KNMI's radar nowcast.
-            val radar = if (KnmiRadar.covers(location.lat, location.lon)) {
-                async { runCatching { KnmiRadar.nowcast(location.lat, location.lon, settings.knmiKey) }.getOrDefault(emptyList()) }
+            // In the Netherlands and Belgium the next two hours of rain come from KNMI's radar nowcast. The
+            // shared anonymous access is only used with the app open; the user's own key also serves the
+            // background refreshes behind the widgets and rain alerts.
+            val radarAllowed = full || settings.knmiKey.isNotBlank()
+            val radar = if (radarAllowed && KnmiRadar.covers(location.lat, location.lon)) {
+                async { runCatching { KnmiRadar.nowcastCached(location.lat, location.lon, settings.knmiKey) }.getOrDefault(emptyList()) }
             } else null
             val consensus = if (full) async { runCatching { OpenMeteo.consensus(location.lat, location.lon) } } else null
             val metno = if (full) async { runCatching { MetNo.fetch(location.lat, location.lon) } } else null

@@ -301,16 +301,17 @@ private fun Link(title: String, subtitle: String, onClick: () -> Unit, enabled: 
 
 /**
  * The user's own KNMI key for the radar rain forecast in the Netherlands and Belgium. The key is typed
- * here and kept on the phone; it is never shown again in full.
+ * here and kept in the app's settings; the field hides it.
  */
 @Composable
 private fun KnmiKeyRow(key: String, onSet: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Link(
         "KNMI key for the rain radar",
-        if (key.isBlank()) "Not set. In the Netherlands and Belgium the next two hours of rain come from KNMI's radar, " +
-            "through access that everyone shares and that can be busy. Your own free key avoids that."
-        else "Set. The radar rain forecast uses your own key.",
+        if (key.isBlank()) "Not set. In the Netherlands and Belgium the next two hours of rain come from KNMI's radar " +
+            "while the app is open, through access that everyone shares. A free key of your own makes it reliable " +
+            "and lets the rain alerts and widgets use the radar too."
+        else "Set. The radar also feeds the rain alerts and widgets.",
         onClick = { open = true },
     )
     if (open) {

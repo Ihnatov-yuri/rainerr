@@ -15,8 +15,8 @@ import java.util.Locale
  * Open data from KNMI, CC BY 4.0.
  *
  * With the user's own KNMI key the request counts against that key alone; without one it goes to the
- * anonymous endpoint, whose quota every anonymous user shares. Either way, when it fails the model's
- * own 15-minute rain stays in use.
+ * anonymous endpoint, whose quota every anonymous user shares, and then only when the app is open, not
+ * for background refreshes. Either way, when it fails the model's own 15-minute rain stays in use.
  */
 object KnmiRadar {
     private const val ANONYMOUS = "https://anonymous.api.dataplatform.knmi.nl/wms/adaguc-server"
@@ -40,7 +40,8 @@ object KnmiRadar {
             "&LAYERS=$LAYER&QUERY_LAYERS=$LAYER&CRS=EPSG:4326&BBOX=$bbox&WIDTH=3&HEIGHT=3&I=1&J=1" +
             "&INFO_FORMAT=application/json&TIME=${iso(start)}/${iso(end)}"
         val headers = if (key.isEmpty()) emptyMap() else mapOf("Authorization" to key)
-        return steps(parse(Http.getElement(url, headers)))
+        // Short timeouts: the radar is extra, and the forecast should not wait long for it.
+        return steps(parse(Http.getElement(url, headers, connectMs = 4_000, readMs = 5_000)))
     }
 
     private fun iso(sec: Long) = Instant.ofEpochSecond(sec).toString()
@@ -57,12 +58,16 @@ object KnmiRadar {
             else -> null
         } ?: return emptyList()
         val series = latestSeries(layer["data"] ?: return emptyList()) ?: return emptyList()
+        // The layer holds 5-minute amounts in mm; should it ever give a rate per hour, that is a twelfth.
+        val units = (layer["units"] as? JsonPrimitive)?.content.orEmpty().lowercase(Locale.US).replace(" ", "")
+        val perHour = units.endsWith("/h") || units.endsWith("h-1") || units.endsWith("/hr")
+        if (units.contains("s-1")) return emptyList()
         val out = series.mapNotNull { (time, value) ->
             val t = runCatching { Instant.parse(time).epochSecond }.getOrNull() ?: return@mapNotNull null
             val v = (value as? JsonPrimitive)?.let { it.doubleOrNull ?: it.content.toDoubleOrNull() } ?: return@mapNotNull null
-            t to v
+            t to if (perHour) v / 12.0 else v
         }.sortedBy { it.first }
-        if (out.any { it.second < 0.0 || it.second > 60.0 }) return emptyList()
+        if (out.any { !it.second.isFinite() || it.second < 0.0 || it.second > 50.0 }) return emptyList()
         return out
     }
 
@@ -94,10 +99,27 @@ object KnmiRadar {
         }
     }
 
-    /** The radar's steps where it has them, the model's after them. */
+    /** One step every quarter hour: the radar's where it has one, the model's everywhere else. */
     fun merge(model: List<NowcastPoint>, radar: List<NowcastPoint>): List<NowcastPoint> {
         if (radar.isEmpty()) return model
-        val end = radar.last().time
-        return radar + model.filter { it.time > end }
+        val byTime = model.associateBy { it.time } + radar.associateBy { it.time }
+        return byTime.values.sortedBy { it.time }
+    }
+
+    private class Cached(val lat: Double, val lon: Double, val key: String, val at: Long, val points: List<NowcastPoint>)
+    @Volatile private var cached: Cached? = null
+
+    /**
+     * [nowcast], answered from memory when the same place asked less than four minutes ago: the radar
+     * runs every five minutes, and a widget, an alert check and the open app often ask at once.
+     */
+    suspend fun nowcastCached(lat: Double, lon: Double, apiKey: String?, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
+        val key = apiKey?.trim().orEmpty()
+        cached?.let { c ->
+            if (c.key == key && now - c.at < 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
+        }
+        val points = nowcast(lat, lon, apiKey, now)
+        if (points.isNotEmpty()) cached = Cached(lat, lon, key, now, points)
+        return points
     }
 }

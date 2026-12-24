@@ -43,7 +43,8 @@ data class WatchPayload(
         fun of(location: SavedLocation, settings: AppSettings, forecast: Forecast, nowSec: Long): WatchPayload =
             WatchPayload(
                 location = location,
-                settings = settings,
+                // The watch never needs the KNMI key.
+                settings = settings.copy(knmiKey = ""),
                 // The same cuts the phone's screens make, so both agree on which hour and day are "now".
                 forecast = forecast.copy(
                     hourly = Live.upcomingHours(forecast, nowSec).take(HOURS),

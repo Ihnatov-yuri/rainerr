@@ -57,8 +57,15 @@ class ParsingTest {
         assertEquals(listOf(1798144200L, 1798145100L), steps.map { it.time })
         assertEquals(0.3, steps[0].precip, 1e-9)
         assertEquals(0.3, steps[1].precip, 1e-9)
-        val model = listOf(NowcastPoint(1798144200L, 5.0), NowcastPoint(1798146000L, 2.0))
-        assertEquals(listOf(0.3, 0.3, 2.0), KnmiRadar.merge(model, steps).map { it.precip })
+        // The model keeps the quarter before the radar's first and every one the radar lacks.
+        val model = listOf(NowcastPoint(1798143300L, 1.0), NowcastPoint(1798144200L, 5.0), NowcastPoint(1798146000L, 2.0))
+        assertEquals(listOf(1.0, 0.3, 0.3, 2.0), KnmiRadar.merge(model, steps).map { it.precip })
+        // A rate per hour is turned into five-minute amounts.
+        val rate = KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"units":"mm/h","data":{"2026-12-24T20:20:00Z":"1.2"}}]"""))
+        assertEquals(0.1, rate.single().second, 1e-9)
+        assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"data":{"2026-12-24T20:20:00Z":"NaN"}}]""")).isEmpty())
         // A value that cannot be five minutes of rain makes the answer unusable.
         assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
             """[{"data":{"2026-12-24T20:20:00Z":"-1"}}]""")).isEmpty())
