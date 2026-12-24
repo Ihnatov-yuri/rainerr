@@ -30,6 +30,9 @@ class ParsingTest {
         assertEquals("best_match", id(28.1, -15.43))        // Las Palmas
         // KNMI has hourly steps only: the next three hours come from the best match.
         assertEquals("best_match", ForecastModel.AUTO.choiceFor(52.13, 5.03).nowcastFrom)
+        assertEquals("meteofrance_seamless", id(41.92, 8.74)) // Ajaccio
+        assertEquals("meteofrance_seamless", id(50.72, 1.61)) // Boulogne-sur-Mer
+        assertEquals("ukmo_seamless", id(50.85, 0.57))      // Hastings
         assertEquals("best_match", id(45.46, 9.19))         // Milan
         assertEquals("best_match", id(50.11, 8.68))         // Frankfurt
         // A model chosen in Settings is used everywhere.

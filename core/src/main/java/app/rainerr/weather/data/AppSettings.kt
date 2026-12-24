@@ -52,9 +52,13 @@ fun ForecastModel.choiceFor(lat: Double, lon: Double): ModelChoice {
         lat in 49.4..53.8 && lon in 2.5..7.3 ->
             ModelChoice("knmi_seamless", "KNMI HARMONIE, then ECMWF", fillFrom = BEST, nowcastFrom = BEST)
         // UK Met Office: UKV, 2 km over the British Isles, then its global model.
-        lat in 49.8..61.0 && lon in -11.0..1.8 -> ModelChoice("ukmo_seamless", "UK Met Office", fillFrom = BEST)
-        // Météo-France: AROME, 1.3 km over France with real 15-minute steps, then ARPEGE.
-        lat in 42.3..51.1 && lon in -5.2..8.3 -> ModelChoice("meteofrance_seamless", "Météo-France AROME, then ARPEGE", fillFrom = BEST)
+        // Hourly steps too, so the next three hours come from the best match. The French coast east of
+        // Dieppe stays out of the box.
+        lat in 49.8..61.0 && lon in -11.0..1.8 && !(lon > 0.9 && lat < 50.8) ->
+            ModelChoice("ukmo_seamless", "UK Met Office", fillFrom = BEST, nowcastFrom = BEST)
+        // Météo-France: AROME, 1.3 km over France with real 15-minute steps, then ARPEGE. Corsica too.
+        (lat in 42.3..51.1 && lon in -5.2..8.3) || (lat in 41.3..43.1 && lon in 8.5..9.6) ->
+            ModelChoice("meteofrance_seamless", "Météo-France AROME, then ARPEGE", fillFrom = BEST)
         else -> ModelChoice(BEST, "Open-Meteo best match")
     }
 }

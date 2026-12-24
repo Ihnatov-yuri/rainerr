@@ -80,8 +80,8 @@ object OpenMeteo {
         val second2 = if (nowcastFirst == first) second else first
         return JsonObject(root.mapValues { (key, value) ->
             when {
-                value !is JsonObject || key.endsWith("_units") -> value
-                key == "minutely_15" -> merge(value, nowcastFirst, second2)
+                value !is JsonObject -> value
+                key == "minutely_15" || key == "minutely_15_units" -> merge(value, nowcastFirst, second2)
                 else -> merge(value, first, second)
             }
         })
