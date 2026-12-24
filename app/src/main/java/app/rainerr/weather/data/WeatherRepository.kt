@@ -36,6 +36,10 @@ class WeatherRepository(
         val previous = cache.read(location.id)
         coroutineScope {
             val primary = async { runCatching { OpenMeteo.forecast(location.lat, location.lon, settings.model) } }
+            // In the Netherlands and Belgium the next two hours of rain come from KNMI's radar nowcast.
+            val radar = if (KnmiRadar.covers(location.lat, location.lon)) {
+                async { runCatching { KnmiRadar.nowcast(location.lat, location.lon, settings.knmiKey) }.getOrDefault(emptyList()) }
+            } else null
             val consensus = if (full) async { runCatching { OpenMeteo.consensus(location.lat, location.lon) } } else null
             val metno = if (full) async { runCatching { MetNo.fetch(location.lat, location.lon) } } else null
             val air = if (full) async { runCatching { OpenMeteo.airQuality(location.lat, location.lon) } } else null
@@ -57,7 +61,7 @@ class WeatherRepository(
                     current = p.current,
                     hourly = p.hourly,
                     daily = NormalsStore.apply(p.daily, normals.await(), zone),
-                    nowcast = p.nowcast,
+                    nowcast = KnmiRadar.merge(p.nowcast, radar?.await().orEmpty()),
                     elevation = p.elevation,
                     consensus = cons,
                     airQuality = if (air == null) previous?.airQuality else air.await().getOrNull(),
@@ -68,6 +72,7 @@ class WeatherRepository(
                 val metPoints = (metno ?: async { runCatching { MetNo.fetch(location.lat, location.lon) } }).await().getOrNull()
                     ?: throw primary.await().exceptionOrNull() ?: IOException("Forecast unavailable")
                 consensus?.cancel()
+                radar?.cancel()
                 // Keep the location's own time zone from the last successful forecast when we have one.
                 val zone = previous?.timezone?.let { runCatching { ZoneId.of(it) }.getOrNull() }
                     ?: ZoneId.of(TimeZone.getDefault().id)

@@ -1890,7 +1890,7 @@ fun Attribution(f: Forecast, location: app.rainerr.weather.data.SavedLocation? =
             style = MaterialTheme.typography.labelMedium, color = TextFaint, textAlign = TextAlign.Center,
         )
         Text(
-            "Data: Open-Meteo.com and MET Norway · CC BY 4.0",
+            "Data: Open-Meteo.com, MET Norway and KNMI · CC BY 4.0",
             style = MaterialTheme.typography.labelSmall, color = TextFaint, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp).clickable { uri.openUri("https://open-meteo.com/") },
         )

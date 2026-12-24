@@ -3,6 +3,10 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.2.0
+- **Rain radar for the next two hours:** in the Netherlands and Belgium the rain countdown and the rain alerts now use KNMI's radar forecast, which sees where a shower is and where it is heading. Elsewhere, and whenever the radar is out of reach, the forecast model's 15-minute steps stay in use.
+- **Your own KNMI key:** Settings, Forecast, has a place for a free KNMI key, so the radar does not depend on access that everyone shares.
+
 ## 1.1.9
 - **Sharper local forecasts:** Auto now asks for the best regional model by name: KNMI HARMONIE for the Netherlands and Belgium, Météo-France AROME for France and the UK Met Office for Britain and Ireland. Elsewhere it keeps Open-Meteo's best match, which also fills in what a regional model lacks, such as the later days and the chance of rain. In the Netherlands and Belgium the rain of the next three hours still comes from a model with real 15-minute steps.
 - **See which model you get:** the bottom of the forecast names the model in use, not only "Auto".

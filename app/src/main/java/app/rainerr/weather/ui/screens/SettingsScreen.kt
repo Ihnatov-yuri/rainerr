@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -120,6 +122,7 @@ fun SettingsScreen(
                 Choice("Forecast model", settings.model, ForecastModel.entries, { it.label }, { it.description }) { v ->
                     onChange { it.copy(model = v) }
                 }
+                KnmiKeyRow(settings.knmiKey) { v -> onChange { it.copy(knmiKey = v) } }
                 Choice("Background updates", settings.refreshInterval, RefreshInterval.entries, { it.label }) { v ->
                     onChange { it.copy(refreshInterval = v) }
                 }
@@ -293,6 +296,45 @@ private fun Link(title: String, subtitle: String, onClick: () -> Unit, enabled: 
     ) {
         Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) Color.White else TextFaint)
         Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextFaint)
+    }
+}
+
+/**
+ * The user's own KNMI key for the radar rain forecast in the Netherlands and Belgium. The key is typed
+ * here and kept on the phone; it is never shown again in full.
+ */
+@Composable
+private fun KnmiKeyRow(key: String, onSet: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Link(
+        "KNMI key for the rain radar",
+        if (key.isBlank()) "Not set. In the Netherlands and Belgium the next two hours of rain come from KNMI's radar, " +
+            "through access that everyone shares and that can be busy. Your own free key avoids that."
+        else "Set. The radar rain forecast uses your own key.",
+        onClick = { open = true },
+    )
+    if (open) {
+        var text by remember { mutableStateOf(key) }
+        AlertDialog(
+            onDismissRequest = { open = false },
+            confirmButton = { TextButton(onClick = { onSet(text.trim()); open = false }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            title = { Text("KNMI key") },
+            text = {
+                Column {
+                    Text(
+                        "Sign up for free at developer.dataplatform.knmi.nl, then ask for a key for the WMS service in " +
+                            "the API catalogue. Paste it here. Leave it empty to use the shared access.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    OutlinedTextField(
+                        text, { text = it }, singleLine = true, label = { Text("Key") },
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    )
+                }
+            },
+        )
     }
 }
 

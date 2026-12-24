@@ -114,7 +114,8 @@ fun AboutScreen(
             Body(
                 "Open-Meteo.com, with the models of ECMWF (IFS and AIFS), DWD (ICON), KNMI (HARMONIE), Météo-France (AROME), " +
                     "the UK Met Office and NOAA (GFS), and ERA5 for what is normal for the season. MET Norway for " +
-                    "the model comparison and as a fallback. Both licensed under CC BY 4.0."
+                    "the model comparison and as a fallback. KNMI's radar nowcast for the next two hours of rain in the " +
+                    "Netherlands and Belgium. All licensed under CC BY 4.0."
             )
             Body("Radar by RainViewer. Map tiles and route data © OpenStreetMap contributors. Ride routes by Valhalla (FOSSGIS), with OSRM as a fallback.")
 

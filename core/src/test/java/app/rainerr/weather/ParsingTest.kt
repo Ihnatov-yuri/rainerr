@@ -2,6 +2,8 @@ package app.rainerr.weather
 
 import app.rainerr.weather.data.AppSettings
 import app.rainerr.weather.data.ForecastModel
+import app.rainerr.weather.data.KnmiRadar
+import app.rainerr.weather.data.NowcastPoint
 import app.rainerr.weather.data.choiceFor
 import app.rainerr.weather.data.MetNo
 import app.rainerr.weather.data.OpenMeteo
@@ -37,6 +39,29 @@ class ParsingTest {
         assertEquals("best_match", id(50.11, 8.68))         // Frankfurt
         // A model chosen in Settings is used everywhere.
         assertEquals("icon_seamless", ForecastModel.ICON.choiceFor(52.13, 5.03).apiId)
+    }
+
+    @Test
+    fun readsKnmiRadarNowcastIntoQuarterHours() {
+        // As the map service answers for a forecast: per run, the 5-minute values by time. Newest run wins.
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"name":"precipitation_nowcast","units":"mm","dims":["reference_time","time"],"data":{
+                 "2026-12-24T20:10:00Z":{"2026-12-24T20:15:00Z":"9.0"},
+                 "2026-12-24T20:15:00Z":{"2026-12-24T20:20:00Z":"0.0","2026-12-24T20:25:00Z":"0.1","2026-12-24T20:30:00Z":"0.2",
+                   "2026-12-24T20:35:00Z":"0.3","2026-12-24T20:40:00Z":"0.0","2026-12-24T20:45:00Z":"0.0","2026-12-24T20:50:00Z":"1.0"}}}]"""
+        )
+        val five = KnmiRadar.parse(root)
+        assertEquals(7, five.size)
+        val steps = KnmiRadar.steps(five)
+        // Quarter hours ending 20:30 and 20:45; the one ending 21:00 is not whole yet.
+        assertEquals(listOf(1798144200L, 1798145100L), steps.map { it.time })
+        assertEquals(0.3, steps[0].precip, 1e-9)
+        assertEquals(0.3, steps[1].precip, 1e-9)
+        val model = listOf(NowcastPoint(1798144200L, 5.0), NowcastPoint(1798146000L, 2.0))
+        assertEquals(listOf(0.3, 0.3, 2.0), KnmiRadar.merge(model, steps).map { it.precip })
+        // A value that cannot be five minutes of rain makes the answer unusable.
+        assertTrue(KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
+            """[{"data":{"2026-12-24T20:20:00Z":"-1"}}]""")).isEmpty())
     }
 
     @Test
