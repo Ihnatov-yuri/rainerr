@@ -4,6 +4,7 @@ Each release adds a section at the top: `## <version>` and one line per change, 
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
 ## 1.1.6
+- **Real water on the cards:** in rain, drops land on the cards and grow. Heavy ones run down in short jerky stretches, take in the drops in their way and leave small beads behind. On Android 13 and later each drop bends the sky behind the card, as water on a window does.
 - **Hide a detail tile:** hold a tile and tap Hide. The others slide into its place. Hold any tile to bring a hidden one back.
 - **No more lonely tile:** every row is filled from edge to edge. An odd number of large tiles ends in a row of three smaller ones.
 - **Models compared on rain too:** Model agreement now compares precipitation next to temperature. The card is smaller: a dot per model shows how close they are, and a tap opens the figures of each model.

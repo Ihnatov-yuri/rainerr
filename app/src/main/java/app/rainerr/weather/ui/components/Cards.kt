@@ -83,10 +83,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import android.provider.Settings
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -154,69 +152,16 @@ private val CardShape = RoundedCornerShape(24.dp)
 /**
  * How the cards are drawn; set once for the forecast from the appearance settings and the sky.
  * [raindrops] lets rain land on the cards, [wetness] says how hard it rains (1 = moderate) and
- * [animated] is off when the sky animation is switched off.
+ * [animated] is off when the sky animation is switched off. [skyTop] and [skyBottom] are the colours
+ * of the sky, which a drop shows upside down.
  */
 data class Look(
     val veil: Color = CardVeil, val raindrops: Boolean = false, val largeTiles: Boolean = false,
     val wetness: Float = 1f, val animated: Boolean = true,
+    val skyTop: Color = Color(0xFF3D4C5E), val skyBottom: Color = Color(0xFF66788C),
 )
 
 val LocalLook = staticCompositionLocalOf { Look() }
-
-/**
- * Rain landing on a card, as on a window: many fine beads of water with a bright lower rim. Each one
- * appears, the larger ones settle a little, and after a while it dries off and another lands elsewhere.
- * The layer lies over the card in its own graphics layer, so the card's content is not redrawn.
- */
-@Composable
-private fun RainOnGlass(seed: Int, modifier: Modifier) {
-    val look = LocalLook.current
-    if (!look.raindrops) return
-    val context = LocalContext.current
-    val motionAllowed = remember {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
-    }
-    val time = remember { mutableFloatStateOf(0f) }
-    if (look.animated && motionAllowed) {
-        LaunchedEffect(Unit) {
-            val start = withFrameMillis { it }
-            // Beads change slowly, so a few updates a second are enough.
-            while (true) { withFrameMillis { time.floatValue = (it - start) / 1000f }; delay(120) }
-        }
-    }
-    val wetness = look.wetness
-    Spacer(
-        // Kept as one texture between updates: the animated sky then costs a single copy per card.
-        modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawBehind {
-            // Offset so the card is already wet when it first appears.
-            val t = time.floatValue + 60f
-            val count = (size.width / density * (size.height / density) / 1500f * wetness).toInt().coerceIn(6, 80)
-            for (i in 0 until count) {
-                // A drop stays for a good while, so the card reads as wet rather than busy.
-                val period = 14f + hash01(seed, i, 0) * 22f
-                val local = t + hash01(seed, i, 1) * period
-                val cycle = (local / period).toInt()
-                val u = local - cycle * period
-                // A new place for every landing.
-                val x = hash01(seed + cycle * 31, i, 2) * size.width
-                var y = hash01(seed + cycle * 31, i, 3) * size.height
-                val f = hash01(seed + cycle * 31, i, 4)
-                // Mostly fine beads with a few larger drops.
-                val full = (1.1f + f * f * f * 3.2f) * density
-                val alpha = ((period - u) / 3f).coerceIn(0f, 1f) * (u / 0.35f).coerceIn(0f, 1f)
-                // The larger drops settle a little lower after landing, then hold.
-                if (f > 0.7f) y += ((u - 1f) * 2.5f).coerceIn(0f, 9f) * density * f
-                val rx = full * (u / 0.35f).coerceIn(0.5f, 1f)
-                val ry = rx * (1f + 0.25f * f)
-                // Water bends the light: a faint dark body, brighter in its lower half, with a glint on top.
-                // All filled shapes: an outlined rim reads as a stray letter next to text.
-                drawOval(Color.Black.copy(alpha = 0.13f * alpha), Offset(x - rx, y - ry), Size(rx * 2, ry * 2))
-                drawOval(Color.White.copy(alpha = 0.13f * alpha), Offset(x - rx * 0.78f, y - ry * 0.1f), Size(rx * 1.56f, ry * 1.0f))
-                if (f > 0.4f) drawCircle(Color.White.copy(alpha = 0.3f * alpha), rx * 0.22f, Offset(x - rx * 0.3f, y - ry * 0.42f))
-            }
-        }
-    )
-}
 
 @Composable
 fun GlassCard(
@@ -226,7 +171,9 @@ fun GlassCard(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLook.current
+    val wet = rememberWetGlass(title.hashCode())
     Box(modifier.fillMaxWidth().clip(CardShape).background(look.veil).border(1.dp, LitEdge, CardShape)) {
+        if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
             if (title != null) {
                 Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -238,7 +185,7 @@ fun GlassCard(
             }
             content()
         }
-        RainOnGlass(title.hashCode(), Modifier.matchParentSize())
+        if (wet != null) WetGlassHighlights(wet, Modifier.matchParentSize())
     }
 }
 
@@ -1685,6 +1632,7 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
     val press = animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 700f), label = "press")
     val turn = animateFloatAsState(if (selected) 180f else 0f, spring(dampingRatio = 0.8f, stiffness = 420f), label = "chevron")
     val edge by animateColorAsState(if (selected) t.color.copy(alpha = 0.6f) else Color.Transparent, label = "edge")
+    val wet = rememberWetGlass(t.label.hashCode())
     Box(
         Modifier
             .onVisibilityChanged(minFractionVisible = 0.4f) { if (it) seen = true }
@@ -1699,6 +1647,7 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
                 onLongClickLabel = if (onHold != null) "Hide or show tiles" else null, onLongClick = onHold,
             )
     ) {
+        if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(
             Modifier
                 .fillMaxWidth()
@@ -1741,7 +1690,7 @@ private fun TileView(t: Tile, column: Int, selected: Boolean, large: Boolean, la
                 color = t.color, maxLines = 1, overflow = TextOverflow.Ellipsis)
             ScaleBar(t, Modifier.padding(top = if (large) 10.dp else 7.dp)) { fraction.value * intro.value }
         }
-        RainOnGlass(t.label.hashCode(), Modifier.matchParentSize())
+        if (wet != null) WetGlassHighlights(wet, Modifier.matchParentSize())
     }
 }
 

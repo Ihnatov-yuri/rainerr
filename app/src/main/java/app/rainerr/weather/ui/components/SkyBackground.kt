@@ -27,6 +27,10 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import app.rainerr.weather.domain.Sky
 import app.rainerr.weather.ui.theme.skyColors
 import kotlinx.coroutines.Dispatchers
@@ -93,6 +97,8 @@ fun SkyBackground(
     floor: () -> Float = { Float.MAX_VALUE },
     /** Where the animation starts, in seconds; a still sky stays there. */
     startAt: Float = 0f,
+    /** Kept up to date with this sky, so the water drops on the cards can show what lies behind them. */
+    copy: SkyCopy? = null,
 ) {
     val (top, bottom) = skyColors(sky, isDay)
     val topColor by animateColorAsState(top, tween(900), label = "skyTop")
@@ -133,6 +139,16 @@ fun SkyBackground(
     Box(
         modifier
             .fillMaxSize()
+            .then(
+                if (copy == null) Modifier else Modifier
+                    .onGloballyPositioned { copy.origin = it.positionInWindow() }
+                    .drawWithContent {
+                        // Drawn once into the copy, which is then shown here and looked through by the cards.
+                        copy.layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(copy.layer)
+                        if (!copy.recorded) copy.recorded = true
+                    }
+            )
             .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
     ) {
         Canvas(Modifier.fillMaxSize().graphicsLayer()) {

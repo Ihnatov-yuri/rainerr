@@ -197,7 +197,7 @@ fun SettingsScreen(
                 Toggle("Animated sky", "Clouds, rain, snow, stars and sunbeams behind the forecast. Off while the system's \"Remove animations\" is on.", settings.animatedBackground) { v ->
                     onChange { it.copy(animatedBackground = v) }
                 }
-                Toggle("Raindrops on cards", "Rain lands on the cards and leaves fine beads of water that dry off again.", settings.raindropsOnCards) { v ->
+                Toggle("Raindrops on cards", "Rain lands on the cards as drops of water that bend the sky behind them, run down and dry off again.", settings.raindropsOnCards) { v ->
                     onChange { it.copy(raindropsOnCards = v) }
                 }
                 Choice("Card background", settings.cardStyle, CardStyle.entries, {

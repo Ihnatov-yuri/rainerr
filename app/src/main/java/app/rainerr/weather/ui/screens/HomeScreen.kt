@@ -89,6 +89,8 @@ import app.rainerr.weather.ui.components.DailyCard
 import app.rainerr.weather.ui.components.DetailsGrid
 import app.rainerr.weather.ui.components.LocalLook
 import app.rainerr.weather.ui.components.LocalSkyPause
+import app.rainerr.weather.ui.components.LocalSkyCopy
+import app.rainerr.weather.ui.components.rememberSkyCopy
 import app.rainerr.weather.ui.components.Look
 import app.rainerr.weather.data.TileSize
 import app.rainerr.weather.data.ForecastCard
@@ -164,8 +166,13 @@ fun HomeScreen(
         raindrops = state.settings.raindropsOnCards && sky in setOf(Sky.DRIZZLE, Sky.RAIN, Sky.SLEET, Sky.THUNDER),
         largeTiles = state.settings.tileSize == TileSize.LARGE,
         wetness = (if (sky == Sky.DRIZZLE) 0.6f else 1f) * strength, animated = state.settings.animatedBackground,
-    )
+    ).let { base ->
+        val (skyTop, skyBottom) = skyColors(sky, cur?.isDay ?: true)
+        base.copy(skyTop = skyTop, skyBottom = skyBottom)
+    }
     val isDay = cur?.isDay ?: true
+    // The drops on the cards look through this copy of the sky.
+    val skyCopy = rememberSkyCopy()
     // Ticks once a minute, and when the app returns, so "updated x min ago" and the "now" hour stay correct.
     var minute by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { delay(60_000); minute = System.currentTimeMillis() } }
@@ -184,6 +191,7 @@ fun HomeScreen(
             sky = sky, isDay = isDay, animate = state.settings.animatedBackground && !skyPause.value,
             strength = strength,
             floor = { rainFloor.floatValue },
+            copy = skyCopy,
         )
         val sides = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
         HorizontalPager(
@@ -193,7 +201,7 @@ fun HomeScreen(
             val p = state.pages.getOrNull(index) ?: return@HorizontalPager
             // Water beads only move on the page in view; the neighbouring page keeps them still.
             val pageLook = if (index == pager.currentPage) look else look.copy(animated = false)
-            CompositionLocalProvider(LocalLook provides pageLook, LocalSkyPause provides skyPause) {
+            CompositionLocalProvider(LocalLook provides pageLook, LocalSkyPause provides skyPause, LocalSkyCopy provides skyCopy) {
                 PageContent(
                     p, state, minute, onRefresh, update, onUpdate, onToggleFeelsLike = onToggleFeelsLike, onHideTile = onHideTile,
                     whatsNew = whatsNew, onDismissWhatsNew = onDismissWhatsNew, onOpenAbout = onOpenAbout,
