@@ -30,8 +30,31 @@ class ParsingTest {
         assertEquals("best_match", id(28.1, -15.43))        // Las Palmas
         // KNMI has hourly steps only: the next three hours come from the best match.
         assertEquals("best_match", ForecastModel.AUTO.choiceFor(52.13, 5.03).nowcastFrom)
+        assertEquals("best_match", id(45.46, 9.19))         // Milan
+        assertEquals("best_match", id(50.11, 8.68))         // Frankfurt
         // A model chosen in Settings is used everywhere.
         assertEquals("icon_seamless", ForecastModel.ICON.choiceFor(52.13, 5.03).apiId)
+    }
+
+    @Test
+    fun mergesTwoModelsFirstOneFirst() {
+        val root = kotlinx.serialization.json.Json.parseToJsonElement(
+            """{"timezone":"Europe/Amsterdam","hourly_units":{"time":"unixtime"},
+               "current":{"time":1,"temperature_2m_knmi_seamless":5.0,"temperature_2m_best_match":6.0,"uv_index_knmi_seamless":null,"uv_index_best_match":1.0},
+               "hourly":{"time":[1,2,3],"temperature_2m_knmi_seamless":[1.0,2.0,null],"temperature_2m_best_match":[9.0,9.0,3.0],
+                         "precipitation_probability_best_match":[10,20,30]},
+               "minutely_15":{"time":[1,2],"precipitation_knmi_seamless":[0.0,0.0],"precipitation_best_match":[0.4,0.6]}}"""
+        ) as kotlinx.serialization.json.JsonObject
+        val m = OpenMeteo.mergeModels(root, "knmi_seamless", "best_match", nowcastFirst = "best_match")
+        val c = m["current"] as kotlinx.serialization.json.JsonObject
+        assertEquals("5.0", c["temperature_2m"].toString())
+        assertEquals("1.0", c["uv_index"].toString())
+        val h = m["hourly"] as kotlinx.serialization.json.JsonObject
+        assertEquals("[1.0,2.0,3.0]", h["temperature_2m"].toString())
+        assertEquals("[10,20,30]", h["precipitation_probability"].toString())
+        assertEquals("[1,2,3]", h["time"].toString())
+        val q = m["minutely_15"] as kotlinx.serialization.json.JsonObject
+        assertEquals("[0.4,0.6]", q["precipitation"].toString())
     }
 
     @Test

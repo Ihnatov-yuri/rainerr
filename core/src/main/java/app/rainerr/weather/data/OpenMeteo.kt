@@ -1,5 +1,8 @@
 package app.rainerr.weather.data
 
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import app.rainerr.weather.domain.Condition
 import java.io.IOException
@@ -7,6 +10,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.max
 
 /** Open-Meteo forecast, multi-model consensus, air quality and geocoding. Data licence: CC BY 4.0. */
 object OpenMeteo {
@@ -40,17 +44,52 @@ object OpenMeteo {
 
     suspend fun forecast(lat: Double, lon: Double, model: ForecastModel): Primary {
         val choice = model.choiceFor(lat, lon)
-        val primary = parsePrimary(Http.getJson(forecastUrl(lat, lon, choice.apiId, nowcast = choice.nowcastFrom == choice.apiId)))
-        // The next three hours from a model with real 15-minute steps; without it the main model's.
-        val nowcast = if (choice.nowcastFrom == choice.apiId) primary.nowcast else
-            runCatching { parseNowcast(Http.getJson(nowcastUrl(lat, lon, choice.nowcastFrom))) }.getOrDefault(emptyList())
-        return primary.copy(nowcast = nowcast, modelLabel = choice.label)
+        if (choice.fillFrom == null) return parsePrimary(Http.getJson(forecastUrl(lat, lon, choice.apiId))).copy(modelLabel = choice.label)
+        // A regional model, with the best match in the same answer to fill what it lacks: the days past its
+        // range, the chance of rain and anything else it leaves empty.
+        val both = Http.getJson(forecastUrl(lat, lon, "${choice.apiId},${choice.fillFrom}"))
+        return parsePrimary(mergeModels(both, choice.apiId, choice.fillFrom, nowcastFirst = choice.nowcastFrom))
+            .copy(modelLabel = choice.label)
     }
 
-    private fun nowcastUrl(lat: Double, lon: Double, apiId: String) = "$FORECAST?${coords(lat, lon)}" +
-        "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0&timeformat=unixtime&models=$apiId"
+    /**
+     * An answer for two models has every value twice, its name ending in each model's id. This makes one
+     * answer of them: [first]'s value wherever it has one, else [second]'s; for the 15-minute steps
+     * [nowcastFirst] goes first. Values that are not per model, such as the times, stay as they are.
+     */
+    fun mergeModels(root: JsonObject, first: String, second: String, nowcastFirst: String = first): JsonObject {
+        fun merge(section: JsonObject, a: String, b: String): JsonObject {
+            val out = LinkedHashMap<String, JsonElement>()
+            for ((key, value) in section) {
+                val base = when {
+                    key.endsWith("_$a") -> key.removeSuffix("_$a")
+                    key.endsWith("_$b") -> key.removeSuffix("_$b")
+                    else -> { out.putIfAbsent(key, value); continue }
+                }
+                if (out.containsKey(base)) continue
+                val va = section["${base}_$a"]
+                val vb = section["${base}_$b"]
+                out[base] = when {
+                    va is JsonArray && vb is JsonArray ->
+                        JsonArray(List(max(va.size, vb.size)) { i -> va.getOrNull(i).orNull() ?: vb.getOrNull(i) ?: JsonNull })
+                    else -> va.orNull() ?: vb ?: JsonNull
+                }
+            }
+            return JsonObject(out)
+        }
+        val second2 = if (nowcastFirst == first) second else first
+        return JsonObject(root.mapValues { (key, value) ->
+            when {
+                value !is JsonObject || key.endsWith("_units") -> value
+                key == "minutely_15" -> merge(value, nowcastFirst, second2)
+                else -> merge(value, first, second)
+            }
+        })
+    }
 
-    private fun forecastUrl(lat: Double, lon: Double, apiId: String, nowcast: Boolean): String {
+    private fun JsonElement?.orNull(): JsonElement? = if (this == null || this is JsonNull) null else this
+
+    private fun forecastUrl(lat: Double, lon: Double, models: String): String {
         val url = "$FORECAST?${coords(lat, lon)}" +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code," +
             "cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m,wind_gusts_10m,dew_point_2m,uv_index,visibility," +
@@ -61,10 +100,10 @@ object OpenMeteo {
             "sunrise,sunset,uv_index_max,wind_speed_10m_max,wind_direction_10m_dominant" +
             // A step holds the 15 minutes before its time stamp, so the first one has mostly gone by when it
             // arrives: 13 steps cover the full 3 hours ahead.
-            (if (nowcast) "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0" else "") +
+            "&minutely_15=precipitation&forecast_minutely_15=13&past_minutely_15=0" +
             // Yesterday's hours come along for "3° colder than yesterday"; the views skip past hours and days.
             "&past_days=1&forecast_days=14&timezone=auto&timeformat=unixtime" +
-            "&models=$apiId"
+            "&models=$models"
         return url
     }
 
@@ -195,7 +234,7 @@ object OpenMeteo {
         }
     }
 
-        suspend fun consensus(lat: Double, lon: Double): Consensus {
+    suspend fun consensus(lat: Double, lon: Double): Consensus {
         val ids = CONSENSUS_MODELS.joinToString(",") { it.first }
         val url = "$FORECAST?${coords(lat, lon)}" +
             "&daily=temperature_2m_max,temperature_2m_min,precipitation_sum" +

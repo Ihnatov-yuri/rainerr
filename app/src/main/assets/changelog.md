@@ -4,7 +4,7 @@ Each release adds a section at the top: `## <version>` and one line per change, 
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
 ## 1.1.9
-- **Sharper local forecasts:** Auto now asks for the best regional model by name: KNMI HARMONIE for the Netherlands and Belgium, Météo-France AROME for France and the UK Met Office for Britain and Ireland. Elsewhere it keeps Open-Meteo's best match. The rain of the next three hours keeps coming from a model with real 15-minute steps.
+- **Sharper local forecasts:** Auto now asks for the best regional model by name: KNMI HARMONIE for the Netherlands and Belgium, Météo-France AROME for France and the UK Met Office for Britain and Ireland. Elsewhere it keeps Open-Meteo's best match, which also fills in what a regional model lacks, such as the later days and the chance of rain. In the Netherlands and Belgium the rain of the next three hours still comes from a model with real 15-minute steps.
 - **See which model you get:** the bottom of the forecast names the model in use, not only "Auto".
 - **Frosted glass in the rain:** on Android 13 and later the cards fog up: the sky and the rain behind them are blurred, and the drops and streaks on the glass show them sharp and upside down, as water clearing a wet window. Solid cards stay as they are.
 - **Simpler settings:** the "Preview the raindrops" switch is gone; the drops show when it rains.
