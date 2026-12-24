@@ -47,6 +47,8 @@ data class AppSettings(
     val animatedBackground: Boolean = true,
     /** Drops of water on the cards while it rains. */
     val raindropsOnCards: Boolean = true,
+    /** Shows the drops on the cards in any weather, to see how they look on a dry day. */
+    val previewRain: Boolean = false,
     val cardStyle: CardStyle = CardStyle.FROSTED,
     val tileSize: TileSize = TileSize.LARGE,
     /** The detail tiles the user has hidden, by [app.rainerr.weather.domain.DetailTile] name. */

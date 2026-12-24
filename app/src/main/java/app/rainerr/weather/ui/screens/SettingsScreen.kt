@@ -200,6 +200,11 @@ fun SettingsScreen(
                 Toggle("Raindrops on cards", "Rain lands on the cards as drops of water that bend the sky behind them, run down and dry off again.", settings.raindropsOnCards) { v ->
                     onChange { it.copy(raindropsOnCards = v) }
                 }
+                if (settings.raindropsOnCards) {
+                    Toggle("Preview the raindrops", "Shows the drops on the cards in any weather, to see how they look.", settings.previewRain) { v ->
+                        onChange { it.copy(previewRain = v) }
+                    }
+                }
                 Choice("Card background", settings.cardStyle, CardStyle.entries, {
                     when (it) { CardStyle.GLASS -> "Glass"; CardStyle.FROSTED -> "Frosted"; CardStyle.SOLID -> "Solid" }
                 }, {

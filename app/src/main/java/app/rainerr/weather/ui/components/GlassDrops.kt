@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
@@ -66,10 +67,10 @@ fun rememberSkyCopy(): SkyCopy {
 val LocalSkyCopy = staticCompositionLocalOf<SkyCopy?> { null }
 
 /**
- * Water on one card, as on a window in the rain. Fine beads land all the time. Where they land on a
- * drop they join it; once a drop is heavy enough it runs down in short jerky stretches, wanders a
- * little, swallows the drops in its way and leaves a line of small beads behind. Still drops dry off
- * after a while. Positions are in pixels of the card.
+ * Water on one card, as on a window in the rain. Beads of many sizes land all the time; where one
+ * lands on a drop it joins it. A drop heavy enough runs down in short jerky stretches, wanders a
+ * little, takes in the drops below it and leaves a wet streak and a few small beads behind. Still
+ * drops dry off after a while and streaks sooner. Positions are in pixels of the card.
  */
 internal class DropField(seed: Int) {
     private val rnd = Random(seed)
@@ -84,11 +85,17 @@ internal class DropField(seed: Int) {
     private val vy = FloatArray(MAX)
     private val drift = FloatArray(MAX)
     private val sliding = BooleanArray(MAX)
+    /** A streak is the thin wet line a running drop leaves; it never joins or runs. */
+    private val streak = BooleanArray(MAX)
     /** Seconds a running drop still holds before it moves on. */
     private val hold = FloatArray(MAX)
-    /** Seconds until a still drop has dried off. */
-    val life = FloatArray(MAX)
+    /** Seconds until a still drop or a streak has dried off. */
+    private val life = FloatArray(MAX)
     private val trail = FloatArray(MAX)
+    private val beads = IntArray(MAX)
+    /** How tall a still drop or a streak is against its width. */
+    private val tall = FloatArray(MAX)
+    private val outline = IntArray(MAX)
     var count = 0
         private set
     var anySliding = false
@@ -97,11 +104,20 @@ internal class DropField(seed: Int) {
     private var spawnDebt = 0f
     private var density = 1f
 
-    /** Alpha of drop [i]: it fades over its last three seconds. */
-    fun alpha(i: Int): Float = if (sliding[i]) 1f else (life[i] / 3f).coerceIn(0f, 1f)
+    /** Alpha of drop [i]: a drop fades over its last three seconds, a streak over its whole life. */
+    fun alpha(i: Int): Float = when {
+        sliding[i] -> 1f
+        streak[i] -> 0.6f * (life[i] / 4f).coerceIn(0f, 1f)
+        else -> (life[i] / 3f).coerceIn(0f, 1f)
+    }
 
-    /** How tall drop [i] is against its width: a running drop is drawn out a little. */
-    fun stretch(i: Int): Float = if (sliding[i]) 1.22f else 1.06f
+    /** How tall drop [i] is against its width: a running drop is drawn out. */
+    fun stretch(i: Int): Float = if (sliding[i]) 1.3f else tall[i]
+
+    /** Which of the few drop outlines [i] has, so they are not all the same oval. */
+    fun shape(i: Int): Int = outline[i]
+
+    fun isStreak(i: Int): Boolean = streak[i]
 
     fun resize(w: Float, h: Float, density: Float, wetness: Float) {
         if (w == width && h == height) return
@@ -111,7 +127,7 @@ internal class DropField(seed: Int) {
         var k = 0
         while (k < count) { if (x[k] > w || y[k] > h) remove(k) else k++ }
         // Already wet when the card first shows: run the field for a while in coarse steps.
-        if (first) repeat(600) { step(1f / 15f, wetness) }
+        if (first) repeat(400) { step(0.1f, wetness) }
     }
 
     fun step(dtIn: Float, wetness: Float) {
@@ -119,10 +135,9 @@ internal class DropField(seed: Int) {
         // Long enough for the few steps a second of still beads, short enough to keep a running drop smooth.
         val dt = dtIn.coerceIn(0f, 0.15f)
         val d = density
-        // As many landings as the old beads had, about one per 1500 dp² of card every 20 seconds at
-        // moderate rain, a little more since running drops sweep many of them away.
+        // About one landing per 1500 dp² of card every 12 seconds at moderate rain.
         val areaDp = width / d * (height / d)
-        spawnDebt += areaDp / 1500f * wetness.coerceIn(0.2f, 2f) / 14f * dt
+        spawnDebt += areaDp / 1500f * wetness.coerceIn(0.2f, 2f) / 12f * dt
         while (spawnDebt >= 1f) { spawnDebt -= 1f; land() }
 
         anySliding = false
@@ -134,26 +149,19 @@ internal class DropField(seed: Int) {
                     hold[i] -= dt
                 } else {
                     // A heavier drop runs faster. Glass is never quite clean, so it catches now and then.
-                    val terminal = ((r[i] / d - 2.2f) * 26f).coerceIn(14f, 150f) * d
+                    val terminal = ((r[i] / d - 1.6f) * 30f).coerceIn(16f, 170f) * d
                     vy[i] += (terminal - vy[i]) * min(1f, dt * 6f)
                     val dy = vy[i] * dt
                     y[i] += dy
                     x[i] += drift[i] * dy
                     trail[i] -= dy
-                    if (rnd.nextFloat() < dt * 1.4f) {
-                        hold[i] = 0.08f + rnd.nextFloat() * 0.5f
+                    if (rnd.nextFloat() < dt * 1.2f) {
+                        hold[i] = 0.06f + rnd.nextFloat() * 0.45f
                         vy[i] *= 0.2f
                         drift[i] = (rnd.nextFloat() - 0.5f) * 0.35f
                     }
-                    // A bead left behind takes a little of the water.
-                    if (trail[i] <= 0f) {
-                        trail[i] = r[i] * (0.9f + rnd.nextFloat() * 1.2f)
-                        val br = r[i] * (0.16f + rnd.nextFloat() * 0.16f)
-                        if (add(x[i] + (rnd.nextFloat() - 0.5f) * r[i] * 0.4f, y[i] - r[i] * 0.9f, br, still = true)) {
-                            r[i] = sqrt(max(r[i] * r[i] - br * br, 0f))
-                        }
-                    }
-                    if (r[i] < STOP * d) { sliding[i] = false; life[i] = 6f + rnd.nextFloat() * 10f }
+                    if (trail[i] <= 0f) leaveTrail(i)
+                    if (r[i] < STOP * d) { sliding[i] = false; life[i] = 6f + rnd.nextFloat() * 10f; tall[i] = 1.1f }
                 }
                 if (y[i] - r[i] > height) { remove(i); continue }
                 if (sliding[i]) swallow(i)
@@ -161,29 +169,52 @@ internal class DropField(seed: Int) {
                 life[i] -= dt
                 if (life[i] <= 0f) { remove(i); continue }
                 // Too heavy to hold: it lets go after a moment.
-                if (r[i] > SLIDE * d && rnd.nextFloat() < dt * 2.5f) startSliding(i)
+                if (!streak[i] && r[i] > SLIDE * d && rnd.nextFloat() < dt * 2f) startSliding(i)
             }
             i++
+        }
+    }
+
+    /** Behind a running drop: a wet streak over the stretch it just ran, and now and then a bead. */
+    private fun leaveTrail(i: Int) {
+        val gap = r[i] * (0.6f + rnd.nextFloat() * 0.4f)
+        trail[i] = gap
+        val wide = r[i] * 0.4f
+        val half = gap * 0.65f
+        if (add(x[i], y[i] - r[i] * 0.55f - gap * 0.5f, wide)) {
+            val k = count - 1
+            streak[k] = true
+            tall[k] = (half / wide).coerceAtLeast(1f)
+            life[k] = 3.5f + rnd.nextFloat() * 2.5f
+        }
+        if (++beads[i] % (2 + rnd.nextInt(3)) == 0) {
+            // A bead left behind takes a little of the water.
+            val br = r[i] * (0.18f + rnd.nextFloat() * 0.17f)
+            if (add(x[i] + (rnd.nextFloat() - 0.5f) * r[i] * 0.5f, y[i] - r[i] * 1.1f, br)) {
+                r[i] = sqrt(max(r[i] * r[i] - br * br, 0f))
+            }
         }
     }
 
     /** A new bead lands; on a drop it joins it. */
     private fun land() {
         val f = rnd.nextFloat()
-        // Mostly fine beads with a few larger drops.
-        val rr = (0.9f + f * f * f * 3.4f) * density
+        // Mostly small beads, some medium drops and now and then a big one that soon runs.
+        val dp = if (rnd.nextFloat() < 0.1f) 4.2f + rnd.nextFloat() * 3.4f else 1f + f * f * 3.6f
+        val rr = dp * density
         val px = rnd.nextFloat() * width
         val py = rnd.nextFloat() * height
         for (j in 0 until count) {
+            if (streak[j] || r[j] <= 0f) continue
             val dx = x[j] - px; val dy = y[j] - py
             val reach = r[j] + rr
             if (dx * dx + dy * dy < reach * reach * 0.6f) {
-                r[j] = sqrt(r[j] * r[j] + rr * rr)
+                r[j] = min(sqrt(r[j] * r[j] + rr * rr), MAX_R * density)
                 if (!sliding[j]) life[j] = max(life[j], 8f + rnd.nextFloat() * 14f)
                 return
             }
         }
-        add(px, py, rr, still = true)
+        add(px, py, rr)
     }
 
     private fun startSliding(i: Int) {
@@ -195,12 +226,13 @@ internal class DropField(seed: Int) {
     }
 
     /**
-     * A running drop takes in every drop it touches on its way down, but not the beads it has just
-     * left above it. A swallowed drop is left with no water and no time, so it is cleared on its next step.
+     * A running drop takes in every drop it touches on its way down, but not the beads and streaks it
+     * has just left above it. A swallowed drop is left with no water and no time, so it is cleared on
+     * its next step.
      */
     private fun swallow(i: Int) {
         for (j in 0 until count) {
-            if (j == i || r[j] <= 0f || y[j] < y[i] - r[i] * 0.3f) continue
+            if (j == i || r[j] <= 0f || streak[j] || y[j] < y[i] - r[i] * 0.3f) continue
             val dx = x[j] - x[i]; val dy = y[j] - y[i]
             val reach = (r[j] + r[i]) * 0.85f
             if (dx * dx + dy * dy < reach * reach) {
@@ -210,11 +242,13 @@ internal class DropField(seed: Int) {
         }
     }
 
-    private fun add(px: Float, py: Float, rr: Float, still: Boolean): Boolean {
+    private fun add(px: Float, py: Float, rr: Float): Boolean {
         if (count >= MAX || px < 0f || px > width || py < 0f || py > height) return false
         val k = count++
         x[k] = px; y[k] = py; r[k] = rr; vy[k] = 0f; drift[k] = 0f; hold[k] = 0f; trail[k] = 0f
-        sliding[k] = !still
+        sliding[k] = false; streak[k] = false; beads[k] = 0
+        tall[k] = 0.95f + rnd.nextFloat() * 0.2f
+        outline[k] = rnd.nextInt(SHAPES)
         life[k] = 14f + rnd.nextFloat() * 22f
         return true
     }
@@ -223,16 +257,19 @@ internal class DropField(seed: Int) {
         val last = --count
         if (i == last) return
         x[i] = x[last]; y[i] = y[last]; r[i] = r[last]; vy[i] = vy[last]; drift[i] = drift[last]
-        sliding[i] = sliding[last]; hold[i] = hold[last]; life[i] = life[last]; trail[i] = trail[last]
+        sliding[i] = sliding[last]; streak[i] = streak[last]; hold[i] = hold[last]; life[i] = life[last]
+        trail[i] = trail[last]; beads[i] = beads[last]; tall[i] = tall[last]; outline[i] = outline[last]
     }
 
-    private companion object {
-        const val MAX = 160
+    companion object {
+        /** How many drop outlines there are to choose from. */
+        const val SHAPES = 4
+        private const val MAX = 240
         /** Radius in dp above which a drop is heavy enough to run. */
-        const val SLIDE = 3.6f
+        private const val SLIDE = 3.2f
         /** A running drop that has shrunk below this radius in dp stops. */
-        const val STOP = 2.4f
-        const val MAX_R = 7f
+        private const val STOP = 2f
+        private const val MAX_R = 9f
     }
 }
 
@@ -372,19 +409,27 @@ private fun DrawScope.paintDrops(f: DropField, body: Brush) {
         val rx = f.r[i]
         val ry = rx * f.stretch(i)
         val cx = f.x[i]; val cy = f.y[i]
+        if (f.isStreak(i)) {
+            // A wet streak is a faint, slightly lighter line.
+            withTransform({ translate(cx, cy); scale(rx, ry, Offset.Zero) }) {
+                drawCircle(Color.White, 1f, Offset.Zero, alpha = 0.1f * a)
+            }
+            continue
+        }
         // Filled shapes only: an outlined rim reads as a stray letter next to text.
-        withTransform({ translate(cx, cy + ry * 0.12f); scale(rx * 1.08f, ry * 1.1f, Offset.Zero) }) {
-            drawCircle(Color.Black, 1f, Offset.Zero, alpha = 0.2f * a)
+        // Water on glass: a dark edge, strongest at the top, the sky upside down inside, light
+        // gathered in a bright crescent at the bottom and a small glint near the top.
+        withTransform({ translate(cx, cy - ry * 0.06f); scale(rx * 1.1f, ry * 1.1f, Offset.Zero) }) {
+            drawCircle(Color.Black, 1f, Offset.Zero, alpha = 0.3f * a)
         }
         withTransform({ translate(cx, cy); scale(rx, ry, Offset.Zero) }) {
-            drawCircle(body, 1f, Offset.Zero, alpha = 0.62f * a)
+            drawCircle(body, 1f, Offset.Zero, alpha = 0.75f * a)
         }
-        // Light gathers in the lower half, the window behind shows as a small bright spot on top.
-        withTransform({ translate(cx, cy + ry * 0.35f); scale(rx * 0.7f, ry * 0.45f, Offset.Zero) }) {
-            drawCircle(Color.White, 1f, Offset.Zero, alpha = 0.16f * a)
+        withTransform({ translate(cx, cy + ry * 0.5f); scale(rx * 0.72f, ry * 0.36f, Offset.Zero) }) {
+            drawCircle(Color.White, 1f, Offset.Zero, alpha = 0.32f * a)
         }
-        if (rx > 1.6f * density) {
-            drawCircle(Color.White, rx * 0.24f, Offset(cx - rx * 0.32f, cy - ry * 0.42f), alpha = 0.55f * a)
+        if (rx > 1.4f * density) {
+            drawCircle(Color.White, rx * 0.2f, Offset(cx - rx * 0.35f, cy - ry * 0.45f), alpha = 0.7f * a)
         }
     }
 }
@@ -431,39 +476,53 @@ internal class Lens {
             val cx = f.x[i] * mapScale; val cy = f.y[i] * mapScale
             dst.set(cx - rx, cy - ry, cx + rx, cy + ry)
             paint.alpha = (a * 255).toInt()
-            canvas.drawBitmap(sprite, null, dst, paint)
+            canvas.drawBitmap(sprites[if (f.isStreak(i)) 0 else f.shape(i)], null, dst, paint)
         }
         canvas.setBitmap(null)
         shader.setInputShader("drops", BitmapShader(map, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         shader.setFloatUniform("mapScale", mapScale, mapScale)
-        shader.setFloatUniform("bend", 9f * density)
+        shader.setFloatUniform("bend", 10f * density)
         effect = RenderEffect.createRuntimeShaderEffect(shader, "content")
     }
 
     private companion object {
         const val SPRITE = 96
 
-        /** One drop: a half sphere seen from above, its facing in red and green and its depth in blue. */
-        val sprite: Bitmap by lazy {
+        /**
+         * The drop outlines: each a lump of water seen from above, flatter on top and fuller at the
+         * bottom, its edge a little uneven. Red and green say which way the surface faces, blue how
+         * thick the water is. The first outline is a plain one, also used for the streaks.
+         */
+        val sprites: Array<Bitmap> by lazy { Array(DropField.SHAPES) { sprite(it) } }
+
+        private fun sprite(shape: Int): Bitmap {
             val px = IntArray(SPRITE * SPRITE)
             val c = SPRITE / 2f
-            val rad = c - 2f
+            val rad = c - 3f
+            val wobble = if (shape == 0) 0f else 0.07f
+            val p1 = shape * 1.7f
+            val p2 = shape * 2.9f
             for (j in 0 until SPRITE) for (i in 0 until SPRITE) {
-                val nx = (i + 0.5f - c) / rad
-                // A drop on a window is flatter on top and fuller at the bottom.
+                val dx = (i + 0.5f - c) / rad
                 val raw = (j + 0.5f - c) / rad
-                val ny = if (raw < 0f) raw * 1.08f else raw * 0.96f
-                val d = sqrt(nx * nx + ny * ny)
+                val dy = if (raw < 0f) raw * 1.12f else raw * 0.95f
+                val angle = kotlin.math.atan2(dy, dx)
+                // How far the edge reaches in this direction.
+                val reach = 1f - wobble * (0.6f + 0.6f * sin(2f * angle + p1) + 0.4f * sin(3f * angle + p2))
+                val d = sqrt(dx * dx + dy * dy) / reach
                 if (d >= 1f) continue
-                val cover = ((1f - d) * rad / 1.5f).coerceIn(0f, 1f)
+                val cover = ((1f - d) * rad * reach / 1.5f).coerceIn(0f, 1f)
+                // A drop is a flattened dome: thin at the edge, steep there, nearly flat on top.
                 val z = sqrt(1f - d * d)
+                val nx = dx / reach / max(sqrt(dx * dx + dy * dy) / reach, 1e-3f) * d
+                val ny = dy / reach / max(sqrt(dx * dx + dy * dy) / reach, 1e-3f) * d
                 val rr = ((nx * 0.5f + 0.5f) * 255).toInt().coerceIn(0, 255)
                 val gg = ((ny * 0.5f + 0.5f) * 255).toInt().coerceIn(0, 255)
                 val bb = (z * 255).toInt().coerceIn(0, 255)
                 val aa = (cover * 255).toInt().coerceIn(0, 255)
                 px[j * SPRITE + i] = (aa shl 24) or (rr shl 16) or (gg shl 8) or bb
             }
-            Bitmap.createBitmap(px, SPRITE, SPRITE, Bitmap.Config.ARGB_8888)
+            return Bitmap.createBitmap(px, SPRITE, SPRITE, Bitmap.Config.ARGB_8888)
         }
 
         val AGSL = """
@@ -478,19 +537,24 @@ internal class Lens {
                 float3 m = d.rgb / d.a;
                 float2 n = m.rg * 2.0 - 1.0;
                 float z = m.b;
-                // Light through a drop is turned over: take the sky from the other side, more at the edge.
-                float4 seen = content.eval(p - n * bend * (1.2 - 0.4 * z));
+                // Light through a drop is turned over and squeezed: take the sky from the other side,
+                // further out towards the edge.
+                float4 seen = content.eval(p - n * bend * (1.6 - 0.6 * z));
                 if (seen.a < 0.99) seen = content.eval(p);
                 float3 normal = normalize(float3(n, max(z, 0.08)));
-                float glint = pow(max(dot(normal, normalize(float3(-0.4, -0.65, 0.65))), 0.0), 28.0);
-                float lower = (1.0 - smoothstep(0.0, 0.45, z)) * smoothstep(-0.2, 0.6, n.y);
-                float upper = (1.0 - smoothstep(0.0, 0.5, z)) * (1.0 - smoothstep(-0.7, 0.1, n.y));
+                float glint = pow(max(dot(normal, normalize(float3(-0.35, -0.7, 0.62))), 0.0), 40.0);
+                float edge = 1.0 - smoothstep(0.0, 0.55, z);
+                float top = 1.0 - smoothstep(-0.5, 0.25, n.y);
+                float bottom = smoothstep(0.05, 0.75, n.y);
                 if (seen.a < 0.01) {
                     // No sky to look through yet: the glint alone.
                     float g = glint * d.a;
                     return half4(g, g, g, g);
                 }
-                float3 c = seen.rgb * (1.08 - 0.45 * lower + 0.12 * upper) + glint * 0.9;
+                // Water on glass: a dark rim, strongest at the top, and the light it gathers as a bright
+                // crescent along the bottom.
+                float3 c = seen.rgb * (1.0 - 0.6 * edge * (0.45 + 0.55 * top))
+                    + float3(0.85, 0.9, 1.0) * (0.38 * edge * bottom + 0.9 * glint);
                 return half4(half3(c * d.a), half(d.a));
             }
         """.trimIndent()

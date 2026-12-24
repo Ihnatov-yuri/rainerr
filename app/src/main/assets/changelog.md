@@ -3,6 +3,10 @@
 Each release adds a section at the top: `## <version>` and one line per change, written for the people who use the app.
 The release workflow publishes the section as the release notes, and the app shows it when an update is available and after it is installed.
 
+## 1.1.8
+- **Drops that look like water:** the drops on the cards are larger and vary more in size, have uneven edges, a dark rim at the top and a bright crescent of light at the bottom. More of them run, and a running drop leaves a wet streak behind.
+- **Preview the raindrops:** a new switch under Settings, Appearance shows the drops on the cards in any weather.
+
 ## 1.1.7
 - **Real water on the cards:** in rain, drops land on the cards and grow. Heavy ones run down in short jerky stretches, take in the drops in their way and leave small beads behind. On Android 13 and later each drop bends the sky behind the card, as water on a window does.
 
