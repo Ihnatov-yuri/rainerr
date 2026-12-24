@@ -116,7 +116,8 @@ internal class DropField(seed: Int) {
 
     fun step(dtIn: Float, wetness: Float) {
         if (width <= 0f || height <= 0f) return
-        val dt = dtIn.coerceIn(0f, 0.05f)
+        // Long enough for the few steps a second of still beads, short enough to keep a running drop smooth.
+        val dt = dtIn.coerceIn(0f, 0.15f)
         val d = density
         // As many landings as the old beads had, about one per 1500 dp² of card every 20 seconds at
         // moderate rain, a little more since running drops sweep many of them away.
@@ -194,12 +195,12 @@ internal class DropField(seed: Int) {
     }
 
     /**
-     * A running drop takes in every drop it touches. A swallowed drop is left with no water and no
-     * time, so it is cleared on its next step.
+     * A running drop takes in every drop it touches on its way down, but not the beads it has just
+     * left above it. A swallowed drop is left with no water and no time, so it is cleared on its next step.
      */
     private fun swallow(i: Int) {
         for (j in 0 until count) {
-            if (j == i || r[j] <= 0f) continue
+            if (j == i || r[j] <= 0f || y[j] < y[i] - r[i] * 0.3f) continue
             val dx = x[j] - x[i]; val dy = y[j] - y[i]
             val reach = (r[j] + r[i]) * 0.85f
             if (dx * dx + dy * dy < reach * reach) {
@@ -246,6 +247,10 @@ internal class WetGlass(seed: Int, val bends: Boolean) {
     var origin by mutableStateOf(Offset.Zero)
     /** The shader side, made on first use; a [Lens] on Android 13 and later. */
     var lens: Any? = null
+    /** The latest lens effect, an android.graphics.RenderEffect; null until the first map is painted. */
+    var effect by mutableStateOf<Any?>(null)
+    /** The [frame] the lens map was last painted for. */
+    var paintedFrame = -1
     /** Set when the shader could not be made on this phone: the drops are then drawn by hand. */
     var broken by mutableStateOf(false)
 }
@@ -303,20 +308,26 @@ internal fun WetGlassLens(glass: WetGlass, modifier: Modifier) {
                 if (glass.bends && sky != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     Modifier
                         .graphicsLayer {
-                            glass.frame.intValue
-                            renderEffect = if (glass.broken) null else (glass.lens as Lens?)?.effect()?.asComposeRenderEffect()
+                            renderEffect = if (glass.broken) null else (glass.effect as RenderEffect?)?.asComposeRenderEffect()
                         }
                         .drawBehind {
-                            glass.frame.intValue
+                            val frame = glass.frame.intValue
                             glass.field.resize(size.width, size.height, density, look.wetness)
                             if (glass.broken) return@drawBehind
-                            // A phone whose graphics driver turns the shader down still gets drops, drawn by hand.
-                            val painted = runCatching {
-                                val lens = glass.lens as Lens? ?: Lens().also { glass.lens = it }
-                                lens.paint(glass.field, size.width, size.height, density)
+                            // The map is painted once per step of the drops, so a redraw for another reason
+                            // makes no new effect. A phone whose driver turns the shader down still gets
+                            // drops, drawn by hand.
+                            if (frame != glass.paintedFrame) {
+                                glass.paintedFrame = frame
+                                val painted = runCatching {
+                                    val lens = glass.lens as Lens? ?: Lens().also { glass.lens = it }
+                                    lens.paint(glass.field, size.width, size.height, density)
+                                    glass.effect = lens.effect()
+                                }
+                                if (painted.isFailure) { glass.broken = true; return@drawBehind }
                             }
-                            if (painted.isFailure) { glass.broken = true; return@drawBehind }
-                            if (glass.field.count == 0 || !sky.recorded) return@drawBehind
+                            // Without the effect in place the copy would show as plain sky over the veil.
+                            if (glass.effect == null || glass.field.count == 0 || !sky.recorded) return@drawBehind
                             val shift = sky.origin - glass.origin
                             translate(shift.x, shift.y) { drawLayer(sky.layer) }
                         }

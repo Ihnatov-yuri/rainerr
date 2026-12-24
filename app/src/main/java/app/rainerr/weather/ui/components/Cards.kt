@@ -34,6 +34,7 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
+import androidx.compose.runtime.currentCompositeKeyHash
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
@@ -171,7 +172,8 @@ fun GlassCard(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLook.current
-    val wet = rememberWetGlass(title.hashCode())
+    // Cards without a title still need drops of their own.
+    val wet = rememberWetGlass(title?.hashCode() ?: currentCompositeKeyHash)
     Box(modifier.fillMaxWidth().clip(CardShape).background(look.veil).border(1.dp, LitEdge, CardShape)) {
         if (wet != null) WetGlassLens(wet, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
