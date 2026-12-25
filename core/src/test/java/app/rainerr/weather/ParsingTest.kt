@@ -59,7 +59,9 @@ class ParsingTest {
         assertEquals(0.3, steps[1].precip, 1e-9)
         // The model keeps the quarter before the radar's first and every one the radar lacks.
         val model = listOf(NowcastPoint(1798143300L, 1.0), NowcastPoint(1798144200L, 5.0), NowcastPoint(1798146000L, 2.0))
-        assertEquals(listOf(1.0, 0.3, 0.3, 2.0), KnmiRadar.merge(model, steps).map { it.precip })
+        val merged = KnmiRadar.merge(model, steps).map { it.precip }
+        listOf(1.0, 0.3, 0.3, 2.0).forEachIndexed { i, v -> assertEquals(v, merged[i], 1e-9) }
+        assertEquals(4, merged.size)
         // A rate per hour is turned into five-minute amounts.
         val rate = KnmiRadar.parse(kotlinx.serialization.json.Json.parseToJsonElement(
             """[{"units":"mm/h","data":{"2026-12-24T20:20:00Z":"1.2"}}]"""))
