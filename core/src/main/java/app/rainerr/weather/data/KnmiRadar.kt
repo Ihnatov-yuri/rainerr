@@ -14,13 +14,12 @@ import java.util.Locale
  * read for one point through KNMI's map service, one request for the whole two hours.
  * Open data from KNMI, CC BY 4.0.
  *
- * With the user's own KNMI key the request counts against that key alone; without one it goes to the
- * anonymous endpoint, whose quota every anonymous user shares, and then only when the app is open, not
- * for background refreshes. Either way, when it fails the model's own 15-minute rain stays in use.
+ * It goes to KNMI's anonymous endpoint, meant for public clients and needing no key; its quota is shared
+ * by every anonymous user, so it is asked only while the app is open, not for background refreshes, and
+ * at most every four minutes per place. When it fails the model's own 15-minute rain stays in use.
  */
 object KnmiRadar {
     private const val ANONYMOUS = "https://anonymous.api.dataplatform.knmi.nl/wms/adaguc-server"
-    private const val KEYED = "https://api.dataplatform.knmi.nl/wms/adaguc-server"
     private const val DATASET = "radar_forecast_2.0a"
     private const val LAYER = "precipitation_nowcast"
     private const val FIVE = 5 * 60L
@@ -29,19 +28,17 @@ object KnmiRadar {
     fun covers(lat: Double, lon: Double) = lat in 49.4..53.8 && lon in 2.5..7.3
 
     /** Rain in [Live.NOWCAST_STEP]-long steps, from about now for two hours. */
-    suspend fun nowcast(lat: Double, lon: Double, apiKey: String?, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
+    suspend fun nowcast(lat: Double, lon: Double, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
         val start = Math.floorDiv(now, FIVE) * FIVE - 2 * FIVE
         val end = start + 26 * FIVE
         val d = 0.005
         val bbox = listOf(lat - d, lon - d, lat + d, lon + d).joinToString(",") { "%.4f".format(Locale.US, it) }
-        val key = apiKey?.trim().orEmpty()
-        val url = (if (key.isEmpty()) ANONYMOUS else KEYED) +
+        val url = ANONYMOUS +
             "?DATASET=$DATASET&SERVICE=WMS&VERSION=1.3.0&REQUEST=GetFeatureInfo" +
             "&LAYERS=$LAYER&QUERY_LAYERS=$LAYER&CRS=EPSG:4326&BBOX=$bbox&WIDTH=3&HEIGHT=3&I=1&J=1" +
             "&INFO_FORMAT=application/json&TIME=${iso(start)}/${iso(end)}"
-        val headers = if (key.isEmpty()) emptyMap() else mapOf("Authorization" to key)
         // Short timeouts: the radar is extra, and the forecast should not wait long for it.
-        return steps(parse(Http.getElement(url, headers, connectMs = 7_000, readMs = 6_000)))
+        return steps(parse(Http.getElement(url, connectMs = 7_000, readMs = 6_000)))
     }
 
     private fun iso(sec: Long) = Instant.ofEpochSecond(sec).toString()
@@ -128,20 +125,19 @@ object KnmiRadar {
         return model.filter { it.time < first } + span + model.filter { it.time > last }
     }
 
-    private class Cached(val lat: Double, val lon: Double, val key: String, val at: Long, val points: List<NowcastPoint>)
+    private class Cached(val lat: Double, val lon: Double, val at: Long, val points: List<NowcastPoint>)
     @Volatile private var cached: Cached? = null
 
     /**
      * [nowcast], answered from memory when the same place asked less than four minutes ago: the radar
      * runs every five minutes, and a widget, an alert check and the open app often ask at once.
      */
-    suspend fun nowcastCached(lat: Double, lon: Double, apiKey: String?, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
-        val key = apiKey?.trim().orEmpty()
+    suspend fun nowcastCached(lat: Double, lon: Double, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
         cached?.let { c ->
-            if (c.key == key && now - c.at in 0 until 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
+            if (now - c.at in 0 until 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
         }
-        val points = nowcast(lat, lon, apiKey, now)
-        if (points.isNotEmpty()) cached = Cached(lat, lon, key, now, points)
+        val points = nowcast(lat, lon, now)
+        if (points.isNotEmpty()) cached = Cached(lat, lon, now, points)
         return points
     }
 }

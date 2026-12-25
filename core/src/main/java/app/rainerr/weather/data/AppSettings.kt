@@ -85,12 +85,6 @@ data class AppSettings(
     val animatedBackground: Boolean = true,
     /** Drops of water on the cards while it rains. */
     val raindropsOnCards: Boolean = true,
-    /**
-     * The user's own key for KNMI's open data, for the radar rain forecast in the Netherlands and Belgium.
-     * Kept in the app's settings and left out of what goes to the watch; without it the radar is read
-     * through KNMI's shared anonymous access, and only while the app is open.
-     */
-    val knmiKey: String = "",
     val cardStyle: CardStyle = CardStyle.FROSTED,
     val tileSize: TileSize = TileSize.LARGE,
     /** The detail tiles the user has hidden, by [app.rainerr.weather.domain.DetailTile] name. */

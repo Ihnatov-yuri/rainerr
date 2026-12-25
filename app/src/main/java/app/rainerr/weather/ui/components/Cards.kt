@@ -1886,7 +1886,9 @@ fun Attribution(f: Forecast, location: app.rainerr.weather.data.SavedLocation? =
             )
         }
         Text(
-            if (f.usedFallback) "Forecast: MET Norway (Open-Meteo unreachable)" else "Forecast model: ${f.model}",
+            (if (f.usedFallback) "Forecast: MET Norway (Open-Meteo unreachable)" else "Forecast model: ${f.model}") +
+                // Says when the next two hours of rain come from KNMI's radar, so it can be seen at work.
+                (if (f.radarAt > 0 && System.currentTimeMillis() / 1000 - f.radarAt in 0..20 * 60) "\nNext two hours of rain: KNMI radar" else ""),
             style = MaterialTheme.typography.labelMedium, color = TextFaint, textAlign = TextAlign.Center,
         )
         Text(
