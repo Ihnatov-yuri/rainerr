@@ -125,19 +125,21 @@ object KnmiRadar {
         return model.filter { it.time < first } + span + model.filter { it.time > last }
     }
 
-    private class Cached(val lat: Double, val lon: Double, val at: Long, val points: List<NowcastPoint>)
-    @Volatile private var cached: Cached? = null
+    private class Cached(val at: Long, val points: List<NowcastPoint>)
+    /** The latest answer per place, rounded to about a kilometre; a handful of places at most. */
+    private val cache = object : LinkedHashMap<Pair<Long, Long>, Cached>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<Long, Long>, Cached>?) = size > 8
+    }
 
     /**
      * [nowcast], answered from memory when the same place asked less than four minutes ago: the radar
-     * runs every five minutes, and a widget, an alert check and the open app often ask at once.
+     * runs every five minutes, and the app often refreshes several places, or the same one, at once.
      */
     suspend fun nowcastCached(lat: Double, lon: Double, now: Long = System.currentTimeMillis() / 1000): List<NowcastPoint> {
-        cached?.let { c ->
-            if (now - c.at in 0 until 240 && kotlin.math.abs(c.lat - lat) < 0.005 && kotlin.math.abs(c.lon - lon) < 0.005) return c.points
-        }
+        val place = Math.round(lat * 100) to Math.round(lon * 100)
+        synchronized(cache) { cache[place] }?.let { c -> if (now - c.at in 0 until 240) return c.points }
         val points = nowcast(lat, lon, now)
-        if (points.isNotEmpty()) cached = Cached(lat, lon, now, points)
+        if (points.isNotEmpty()) synchronized(cache) { cache[place] = Cached(now, points) }
         return points
     }
 }
